@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +43,7 @@ import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostType
 
 @Composable
@@ -126,14 +129,21 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (state.type != PrintHostType.ELEGOO_LINK) {
-                OutlinedTextField(
-                    value = state.apiKey,
-                    onValueChange = { onIntent(EditPrinterIntent.SetApiKey(it)) },
-                    label = { Text(stringResource(R.string.devices_api_key)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            HostFields(state, onIntent)
+            if (state.pairable) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TonalPillButton(
+                        stringResource(R.string.devices_request_access),
+                        onClick = { onIntent(EditPrinterIntent.RequestAccess) },
+                        enabled = state.pairing != ConnectionTest.Testing,
+                    )
+                    when (val pairing = state.pairing) {
+                        ConnectionTest.Idle -> Unit
+                        ConnectionTest.Testing -> Text(stringResource(R.string.devices_request_access_waiting), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        is ConnectionTest.Passed -> Text(stringResource(R.string.devices_request_access_granted), color = MaterialTheme.colorScheme.primary)
+                        is ConnectionTest.Failed -> Text(pairing.message, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TonalPillButton(
@@ -169,6 +179,65 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.devices_cancel)) } },
         )
     }
+}
+
+/** What the host type asks for besides the address, labelled as that host calls it. */
+@Composable
+private fun HostFields(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -> Unit) {
+    val fields = state.type.fields
+    if (HostField.API_KEY in fields) {
+        HostTextField(
+            value = state.apiKey,
+            label = stringResource(
+                when (state.type) {
+                    PrintHostType.FLASHFORGE -> R.string.devices_check_code
+                    PrintHostType.CREALITY_PRINT -> R.string.devices_token
+                    else -> R.string.devices_api_key
+                },
+            ),
+            secret = false,
+        ) { onIntent(EditPrinterIntent.SetApiKey(it)) }
+    }
+    if (HostField.USER in fields) {
+        HostTextField(state.user, stringResource(if (state.type == PrintHostType.ULTIMAKER) R.string.devices_access_id else R.string.devices_user), secret = false) {
+            onIntent(EditPrinterIntent.SetUser(it))
+        }
+    }
+    if (HostField.PASSWORD in fields) {
+        HostTextField(state.password, stringResource(if (state.type == PrintHostType.ULTIMAKER) R.string.devices_access_key else R.string.devices_password), secret = true) {
+            onIntent(EditPrinterIntent.SetPassword(it))
+        }
+    }
+    if (HostField.DEVICE in fields) {
+        HostTextField(state.device, stringResource(if (state.type == PrintHostType.FLASHFORGE) R.string.devices_serial else R.string.devices_repetier_printer), secret = false) {
+            onIntent(EditPrinterIntent.SetDevice(it))
+        }
+    }
+    hostHint(state.type)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+@Composable
+private fun HostTextField(value: String, label: String, secret: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** What to know about a host type's fields. */
+private fun hostHint(type: PrintHostType): Int? = when (type) {
+    PrintHostType.PRUSA_LINK -> R.string.devices_hint_prusalink
+    PrintHostType.DUET -> R.string.devices_hint_duet
+    PrintHostType.ULTIMAKER -> R.string.devices_hint_ultimaker
+    PrintHostType.REPETIER -> R.string.devices_hint_repetier
+    PrintHostType.FLASHFORGE -> R.string.devices_hint_flashforge
+    PrintHostType.FLASH_AIR -> R.string.devices_hint_flashair
+    else -> null
 }
 
 /** The connections the app can make, in the order it offers them. */

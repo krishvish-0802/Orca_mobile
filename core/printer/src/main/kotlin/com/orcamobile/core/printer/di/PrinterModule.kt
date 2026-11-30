@@ -6,9 +6,19 @@ import com.orcamobile.core.domain.printer.CameraFrames
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterDiscovery
+import com.orcamobile.core.printer.AstroBoxAdapter
+import com.orcamobile.core.printer.CrealityPrintAdapter
 import com.orcamobile.core.printer.DefaultPrintHostClientFactory
 import com.orcamobile.core.printer.DefaultPrinterConnectionFactory
+import com.orcamobile.core.printer.DuetAdapter
+import com.orcamobile.core.printer.Esp3dAdapter
+import com.orcamobile.core.printer.FlashAirAdapter
+import com.orcamobile.core.printer.FlashforgeAdapter
+import com.orcamobile.core.printer.MksAdapter
 import com.orcamobile.core.printer.PrintHostAdapter
+import com.orcamobile.core.printer.PrusaLinkAdapter
+import com.orcamobile.core.printer.RepetierAdapter
+import com.orcamobile.core.printer.UltiMakerAdapter
 import com.orcamobile.core.printer.discovery.CompositePrinterDiscovery
 import com.orcamobile.core.printer.discovery.PrinterDiscoverer
 import com.orcamobile.core.printer.elegoo.ElegooLinkAdapter
@@ -47,6 +57,46 @@ internal interface PrinterModule {
     @Binds
     @IntoSet
     fun elegooLink(adapter: ElegooLinkAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun prusaLink(adapter: PrusaLinkAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun duet(adapter: DuetAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun ultiMaker(adapter: UltiMakerAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun flashAir(adapter: FlashAirAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun astroBox(adapter: AstroBoxAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun repetier(adapter: RepetierAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun mks(adapter: MksAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun esp3d(adapter: Esp3dAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun crealityPrint(adapter: CrealityPrintAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun flashforge(adapter: FlashforgeAdapter): PrintHostAdapter
 
     @Binds
     fun connections(impl: DefaultPrinterConnectionFactory): PrinterConnectionFactory

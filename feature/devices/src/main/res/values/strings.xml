@@ -87,4 +87,21 @@
     <string name="devices_history_show">Show recent prints</string>
     <string name="devices_history_none">No prints yet.</string>
     <string name="devices_firmware">Firmware %1$s</string>
+    <string name="devices_user">User</string>
+    <string name="devices_password">Password</string>
+    <string name="devices_check_code">Check code</string>
+    <string name="devices_token">Token (if the printer asks for one)</string>
+    <string name="devices_access_id">Access id</string>
+    <string name="devices_access_key">Access key</string>
+    <string name="devices_serial">Serial number</string>
+    <string name="devices_repetier_printer">Printer (its slug; the first when empty)</string>
+    <string name="devices_request_access">Ask the printer for access</string>
+    <string name="devices_request_access_waiting">Allow access on the printer\'s screen…</string>
+    <string name="devices_request_access_granted">Access granted</string>
+    <string name="devices_hint_prusalink">Newer firmware signs in with the user and password shown in the printer\'s network settings; older firmware with the API key.</string>
+    <string name="devices_hint_duet">Leave the password empty if the board has none.</string>
+    <string name="devices_hint_ultimaker">Ask the printer for access and allow it on its screen. UltiMaker printers start printing what they\'re sent.</string>
+    <string name="devices_hint_repetier">The API key is in Repetier-Server\'s settings, under Global settings › API key.</string>
+    <string name="devices_hint_flashforge">With the serial number and check code (in the printer\'s network settings) the app uses Flashforge\'s local API; without them, the older protocol.</string>
+    <string name="devices_hint_flashair">FlashAir cards keep the file; start the print on the printer.</string>
 </resources>

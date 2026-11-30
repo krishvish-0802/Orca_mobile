@@ -3,9 +3,11 @@ package com.orcamobile.core.printer
 import com.orcamobile.core.common.CoroutineDispatchers
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
+import com.orcamobile.core.domain.printer.PrintHostPairing
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.model.PrintHostConfig
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
@@ -21,6 +23,13 @@ class DefaultPrintHostClientFactory @Inject constructor(
     override fun create(config: PrintHostConfig): PrintHostClient {
         val adapter = byType[config.type] ?: error("No adapter registered for ${config.type}")
         return BackgroundPrintHostClient(adapter.create(config, http), dispatchers.io)
+    }
+
+    override fun pairing(config: PrintHostConfig): PrintHostPairing? {
+        val pairing = byType[config.type]?.create(config, http) as? PrintHostPairing ?: return null
+        return object : PrintHostPairing {
+            override suspend fun pair(timeoutMillis: Long) = withContext(dispatchers.io) { pairing.pair(timeoutMillis) }
+        }
     }
 }
 

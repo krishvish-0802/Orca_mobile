@@ -186,7 +186,7 @@ class DevicesViewModelsTest {
                 ) = Result.success(Unit)
             }
         }
-        val vm = EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts))
+        val vm = EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts), hosts)
         val found = vm.state.first { !it.scanning }.found
         assertEquals(listOf("Spare"), found.map { it.name })
 

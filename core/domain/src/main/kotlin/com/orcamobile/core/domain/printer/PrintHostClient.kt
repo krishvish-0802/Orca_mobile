@@ -23,7 +23,16 @@ interface PrintHostClient {
     ): Result<Unit>
 }
 
+/** Hosts that grant the app access when asked, once someone allows it on the printer (UltiMaker). */
+interface PrintHostPairing {
+    /** Asks for access and waits up to [timeoutMillis]; the result is the host settings with the granted credentials. */
+    suspend fun pair(timeoutMillis: Long = 120_000): Result<PrintHostConfig>
+}
+
 /** Creates the [PrintHostClient] for a host's protocol. */
 interface PrintHostClientFactory {
     fun create(config: PrintHostConfig): PrintHostClient
+
+    /** How to ask the host for access; null where its protocol doesn't (most take a key typed in). */
+    fun pairing(config: PrintHostConfig): PrintHostPairing? = null
 }

@@ -21,6 +21,8 @@ class DataStorePrinterRepositoryTest {
 
     private val centauri = SavedPrinter("a", "Centauri", PrintHostConfig(PrintHostType.ELEGOO_LINK, "192.168.1.40"), "Elegoo Centauri Carbon 0.4 nozzle")
     private val voron = SavedPrinter("b", "Voron", PrintHostConfig(PrintHostType.MOONRAKER, "voron.local:7125", "key"))
+    private val mk4 = SavedPrinter("c", "MK4", PrintHostConfig(PrintHostType.PRUSA_LINK, "mk4.local", user = "maker", password = "secret"))
+    private val adventurer = SavedPrinter("d", "AD5M", PrintHostConfig(PrintHostType.FLASHFORGE, "192.168.1.60", "code", device = "SNMOMC9900001"))
 
     @Test
     fun `printers are kept with the first one selected, and another can be chosen`() = runTest {
@@ -30,7 +32,11 @@ class DataStorePrinterRepositoryTest {
 
         repository.save(centauri)
         repository.save(voron)
-        assertEquals(listOf(centauri, voron), repository.printers.first())
+        repository.save(mk4)
+        repository.save(adventurer)
+        assertEquals(listOf(centauri, voron, mk4, adventurer), repository.printers.first())
+        repository.remove("c")
+        repository.remove("d")
         assertEquals("a", repository.selected.first())
 
         repository.select("b")

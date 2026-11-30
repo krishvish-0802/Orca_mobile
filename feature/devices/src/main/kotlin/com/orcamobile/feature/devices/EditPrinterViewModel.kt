@@ -3,10 +3,12 @@ package com.orcamobile.feature.devices
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrinterDiscovery
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.usecase.TestPrintHostUseCase
 import com.orcamobile.core.model.DiscoveredPrinter
+import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.SavedPrinter
@@ -34,12 +36,30 @@ data class EditPrinterUiState(
     val type: PrintHostType = PrintHostType.ELEGOO_LINK,
     val address: String = "",
     val apiKey: String = "",
+    val user: String = "",
+    val password: String = "",
+    val device: String = "",
     val scanning: Boolean = false,
     val found: List<DiscoveredPrinter> = emptyList(),
     val test: ConnectionTest = ConnectionTest.Idle,
+    /** Whether the host grants access when asked (UltiMaker), and how asking went. */
+    val pairable: Boolean = false,
+    val pairing: ConnectionTest = ConnectionTest.Idle,
 ) {
+    /** The host settings, with only what its type asks for. */
     val host: PrintHostConfig?
-        get() = address.trim().takeIf { it.isNotEmpty() }?.let { PrintHostConfig(type, it, apiKey.trim().ifEmpty { null }) }
+        get() = address.trim().takeIf { it.isNotEmpty() }?.let { address ->
+            fun field(field: HostField, value: String) = value.trim().takeIf { field in type.fields && it.isNotEmpty() }
+            PrintHostConfig(
+                type = type,
+                baseUrl = address,
+                apiKey = field(HostField.API_KEY, apiKey),
+                user = field(HostField.USER, user),
+                // Passwords keep their spaces.
+                password = password.takeIf { HostField.PASSWORD in type.fields && it.isNotEmpty() },
+                device = field(HostField.DEVICE, device),
+            )
+        }
 
     val canSave: Boolean get() = host != null
 }
@@ -68,6 +88,15 @@ sealed interface EditPrinterIntent {
 
     data class SetApiKey(val apiKey: String) : EditPrinterIntent
 
+    data class SetUser(val user: String) : EditPrinterIntent
+
+    data class SetPassword(val password: String) : EditPrinterIntent
+
+    data class SetDevice(val device: String) : EditPrinterIntent
+
+    /** Asks the printer for access, to be allowed on its screen. */
+    data object RequestAccess : EditPrinterIntent
+
     data object Test : EditPrinterIntent
 
     data object Save : EditPrinterIntent
@@ -88,6 +117,7 @@ class EditPrinterViewModel @Inject constructor(
     private val repository: PrinterRepository,
     private val discovery: PrinterDiscovery,
     private val testHost: TestPrintHostUseCase,
+    private val hosts: PrintHostClientFactory,
 ) : ViewModel() {
     private val editingId: String? = savedStateHandle.get<String>(DEVICES_PRINTER_ARG)?.takeIf { it.isNotEmpty() }
     private val _state = MutableStateFlow(EditPrinterUiState(editing = editingId))
@@ -102,9 +132,8 @@ class EditPrinterViewModel @Inject constructor(
         if (editingId != null) {
             viewModelScope.launch {
                 repository.printers.first().firstOrNull { it.id == editingId }?.let { printer ->
-                    _state.update {
-                        it.copy(name = printer.name, type = printer.host.type, address = printer.host.baseUrl, apiKey = printer.host.apiKey.orEmpty())
-                    }
+                    _state.update { it.copy(name = printer.name).withHost(printer.host) }
+                    refreshPairable()
                 }
             }
         } else {
@@ -115,13 +144,15 @@ class EditPrinterViewModel @Inject constructor(
     fun onIntent(intent: EditPrinterIntent) {
         when (intent) {
             EditPrinterIntent.Scan -> scan()
-            is EditPrinterIntent.Use -> _state.update {
-                it.copy(name = intent.printer.name, type = intent.printer.host.type, address = intent.printer.host.baseUrl, test = ConnectionTest.Idle)
-            }
+            is EditPrinterIntent.Use -> change { it.copy(name = intent.printer.name).withHost(intent.printer.host) }
             is EditPrinterIntent.SetName -> _state.update { it.copy(name = intent.name) }
-            is EditPrinterIntent.SetType -> _state.update { it.copy(type = intent.type, test = ConnectionTest.Idle) }
-            is EditPrinterIntent.SetAddress -> _state.update { it.copy(address = intent.address, test = ConnectionTest.Idle) }
-            is EditPrinterIntent.SetApiKey -> _state.update { it.copy(apiKey = intent.apiKey, test = ConnectionTest.Idle) }
+            is EditPrinterIntent.SetType -> change { it.copy(type = intent.type) }
+            is EditPrinterIntent.SetAddress -> change { it.copy(address = intent.address) }
+            is EditPrinterIntent.SetApiKey -> change { it.copy(apiKey = intent.apiKey) }
+            is EditPrinterIntent.SetUser -> change { it.copy(user = intent.user) }
+            is EditPrinterIntent.SetPassword -> change { it.copy(password = intent.password) }
+            is EditPrinterIntent.SetDevice -> change { it.copy(device = intent.device) }
+            EditPrinterIntent.RequestAccess -> pair()
             EditPrinterIntent.Test -> test()
             EditPrinterIntent.Save -> save()
             EditPrinterIntent.Remove -> editingId?.let { id ->
@@ -129,6 +160,39 @@ class EditPrinterViewModel @Inject constructor(
                     repository.remove(id)
                     _events.send(EditPrinterEvent.Removed)
                 }
+            }
+        }
+    }
+
+    /** A change to the connection: an earlier test or request no longer says anything about it. */
+    private fun change(transform: (EditPrinterUiState) -> EditPrinterUiState) {
+        _state.update { transform(it).copy(test = ConnectionTest.Idle, pairing = ConnectionTest.Idle) }
+        refreshPairable()
+    }
+
+    private fun refreshPairable() = _state.update { state -> state.copy(pairable = state.host?.let { hosts.pairing(it) } != null) }
+
+    private fun EditPrinterUiState.withHost(host: PrintHostConfig) = copy(
+        type = host.type,
+        address = host.baseUrl,
+        apiKey = host.apiKey.orEmpty(),
+        user = host.user.orEmpty(),
+        password = host.password.orEmpty(),
+        device = host.device.orEmpty(),
+    )
+
+    private fun pair() {
+        val host = _state.value.host ?: return
+        val pairing = hosts.pairing(host) ?: return
+        _state.update { it.copy(pairing = ConnectionTest.Testing) }
+        viewModelScope.launch {
+            val result = pairing.pair()
+            _state.update { state ->
+                if (state.host != host) return@update state
+                result.fold(
+                    { granted -> state.withHost(granted).copy(pairing = ConnectionTest.Passed(granted.user.orEmpty()), test = ConnectionTest.Idle) },
+                    { e -> state.copy(pairing = ConnectionTest.Failed(e.message ?: e.javaClass.simpleName)) },
+                )
             }
         }
     }

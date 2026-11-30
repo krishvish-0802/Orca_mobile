@@ -84,15 +84,19 @@ class DataStorePrinterRepository @Inject constructor(
         val address: String,
         val apiKey: String? = null,
         val preset: String? = null,
+        val user: String? = null,
+        val password: String? = null,
+        val device: String? = null,
     ) {
         fun toModel(): SavedPrinter? {
             val hostType = PrintHostType.entries.firstOrNull { it.name == type } ?: return null
-            return SavedPrinter(id, name, PrintHostConfig(hostType, address, apiKey), preset)
+            return SavedPrinter(id, name, PrintHostConfig(hostType, address, apiKey, user, password, device), preset)
         }
 
         companion object {
-            fun of(printer: SavedPrinter) =
-                PrinterDto(printer.id, printer.name, printer.host.type.name, printer.host.baseUrl, printer.host.apiKey, printer.preset)
+            fun of(printer: SavedPrinter) = with(printer.host) {
+                PrinterDto(printer.id, printer.name, type.name, baseUrl, apiKey, printer.preset, user, password, device)
+            }
         }
     }
 
