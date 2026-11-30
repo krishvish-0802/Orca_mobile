@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -75,7 +78,10 @@ import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.domain.presets.UnsavedChoice
+import com.orcamobile.core.domain.printer.FilamentMatching
 import com.orcamobile.core.model.BuildPlateSide
+import com.orcamobile.core.model.FilamentSlotState
+import com.orcamobile.core.model.PresetChoices
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.ProjectPresets
@@ -706,7 +712,7 @@ fun PrepareScreen(
                     Text(stringResource(R.string.prepare_preview_failed, it.message), color = MaterialTheme.colorScheme.error)
                 }
                 SliceCard(state, onIntent, onOpenSetting)
-                if (state.slice is SliceUiState.Done) PrintHostCard(state.printHost, onIntent)
+                if (state.slice is SliceUiState.Done) PrintHostCard(state.printHost, state.choices, onIntent)
             }
         }
     }
@@ -1030,7 +1036,7 @@ private fun LabeledSwitch(label: String, checked: Boolean, enabled: Boolean, onC
 }
 
 @Composable
-private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> Unit) {
+private fun PrintHostCard(host: PrintHostUiState, choices: PresetChoices, onIntent: (PrepareIntent) -> Unit) {
     val busy = host.status is PrintHostStatus.Sending
     val askForNotifications = rememberAskForNotifications()
     StatusCard(title = stringResource(R.string.prepare_host_title)) {
@@ -1055,6 +1061,7 @@ private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> U
         TextButton(onClick = { onIntent(PrepareIntent.AddPrinter) }, enabled = !busy) {
             Text(stringResource(R.string.prepare_host_add_printer))
         }
+        if (host.slots.any { it.loaded }) FilamentMapping(host, choices, enabled = !busy, onIntent)
         val printsOnSend = host.config?.type?.printsWhatItIsSent == true
         if (printsOnSend) {
             Text(stringResource(R.string.prepare_host_prints_on_send), style = MaterialTheme.typography.bodySmall)
@@ -1094,6 +1101,65 @@ private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> U
             )
         }
     }
+}
+
+/** Which of the printer's slots each filament prints from, as the desktop's AMS mapping: suggested, changeable. */
+@Composable
+private fun FilamentMapping(host: PrintHostUiState, choices: PresetChoices, enabled: Boolean, onIntent: (PrepareIntent) -> Unit) {
+    val colours = choices.slotColoursOrDefault()
+    val loaded = host.slots.filter { it.loaded }
+    Text(stringResource(R.string.prepare_host_filaments), style = MaterialTheme.typography.titleSmall)
+    for (filament in choices.slots.indices) {
+        val chosen = host.filamentSlots[filament]?.let { index -> loaded.firstOrNull { it.index == index } }
+        var open by remember { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilamentSwatch(colours.getOrElse(filament) { Color.Gray }, filament + 1, size = 24)
+            Text(choices.slots[filament].preset, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("→")
+            Box {
+                TextButton(onClick = { open = true }, enabled = enabled) {
+                    if (chosen != null) SlotDot(chosen)
+                    Text(chosen?.let { slotLabel(loaded, it) } ?: stringResource(R.string.prepare_host_slot_printer))
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    for (slot in loaded) {
+                        DropdownMenuItem(
+                            text = { Text(slotLabel(loaded, slot)) },
+                            leadingIcon = { SlotDot(slot) },
+                            onClick = {
+                                open = false
+                                onIntent(PrepareIntent.SetFilamentSlot(filament, slot.index))
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.prepare_host_slot_printer)) },
+                        onClick = {
+                            open = false
+                            onIntent(PrepareIntent.SetFilamentSlot(filament, null))
+                        },
+                    )
+                }
+            }
+        }
+        val type = FilamentMatching.materialOf(choices.slots[filament].preset)
+        if (chosen != null && type != null && !FilamentMatching.sameMaterial(type, chosen.type)) {
+            Text(stringResource(R.string.prepare_host_slot_mismatch, chosen.type.orEmpty(), type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** "2 · PLA Basic": the slot's place among the loaded ones, and what it holds. */
+private fun slotLabel(loaded: List<FilamentSlotState>, slot: FilamentSlotState): String =
+    listOfNotNull((loaded.indexOf(slot) + 1).toString(), slot.name ?: slot.type).joinToString(" · ")
+
+@Composable
+private fun SlotDot(slot: FilamentSlotState) {
+    Box(
+        Modifier.padding(end = 6.dp).size(14.dp)
+            .background(slot.colour?.let(::parseFilamentColour) ?: Color.Gray, CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+    )
 }
 
 /** Move, rotate or scale: what the handles at the plate's right edge do, as the desktop's gizmo toolbar. */

@@ -82,7 +82,7 @@ internal class BambuClient(config: PrintHostConfig, http: OkHttpClient, pins: Ce
         if (startPrint) {
             withContext(Dispatchers.IO) {
                 BambuMqtt.open(sockets, serial, accessCode).use { mqtt ->
-                    mqtt.publish(BambuCommands.requestTopic(serial), BambuCommands.projectFile(name, md5, options.timeLapse, options.heatedBedLeveling).toByteArray())
+                    mqtt.publish(BambuCommands.requestTopic(serial), BambuCommands.projectFile(name, md5, options.timeLapse, options.heatedBedLeveling, options.filamentSlots).toByteArray())
                 }
             }
         }

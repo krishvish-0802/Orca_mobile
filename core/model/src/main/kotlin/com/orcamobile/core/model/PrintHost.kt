@@ -83,6 +83,12 @@ data class PrintStartOptions(
     val timeLapse: Boolean = false,
     val heatedBedLeveling: Boolean = false,
     val plate: BuildPlateSide = BuildPlateSide.TEXTURED,
+    /**
+     * Which of the printer's filament slots ([FilamentSlotState.index]) each filament
+     * prints from, by filament (0-based, as sliced); empty to leave it to the printer
+     * (its spool holder, or its own choice). Chosen per print, not remembered.
+     */
+    val filamentSlots: Map<Int, Int> = emptyMap(),
 )
 
 /**

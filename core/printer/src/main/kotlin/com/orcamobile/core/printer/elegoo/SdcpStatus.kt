@@ -12,7 +12,9 @@ import com.orcamobile.core.model.PrinterState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -201,4 +203,25 @@ internal object SdcpStatus {
     private fun JsonElement?.long(): Long? = (this as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
     private fun JsonElement?.double(): Double? = (this as? JsonPrimitive)?.doubleOrNull
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * The CANVAS slots a print takes its filaments from, as `slot_map` in the start
+ * command ({t: filament, canvas_id, tray_id}), the shape ElegooSlicer sends; left out
+ * when nothing is mapped, so a printer without a CANVAS gets the command as before.
+ */
+internal fun JsonObjectBuilder.putSlotMap(slots: Map<Int, Int>) {
+    if (slots.isEmpty()) return
+    put(
+        "slot_map",
+        JsonArray(
+            slots.entries.sortedBy { it.key }.map { (filament, slot) ->
+                buildJsonObject {
+                    put("t", JsonPrimitive(filament))
+                    put("canvas_id", JsonPrimitive(slot / SdcpStatus.SLOTS_PER_CANVAS))
+                    put("tray_id", JsonPrimitive(slot % SdcpStatus.SLOTS_PER_CANVAS))
+                }
+            },
+        ),
+    )
 }

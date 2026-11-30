@@ -15,14 +15,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.io.Closeable
+import java.io.IOException
+import java.util.UUID
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import java.io.Closeable
-import java.io.IOException
-import java.util.UUID
 
 /**
  * One connection to an Elegoo printer's SDCP service (`ws://<host>:<port>/websocket`),
@@ -78,6 +78,7 @@ internal class SdcpSession(http: OkHttpClient, host: String, port: Int) : Closea
             // 0 textured (PTE), 1 smooth (PC), as desktop OrcaSlicer maps its bed types.
             put("PrintPlatformType", if (options.plate == BuildPlateSide.SMOOTH) 1 else 0)
             put("Tlp_Switch", if (options.timeLapse) 1 else 0)
+            putSlotMap(options.filamentSlots)
         })
         val ack = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
             var ack: Int? = null

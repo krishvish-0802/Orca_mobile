@@ -3,6 +3,7 @@ package com.orcamobile.core.printer.bambu
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -45,9 +46,10 @@ internal object BambuCommands {
 
     /**
      * Prints [fileName] (a .3mf on the printer's storage) from its first plate,
-     * as Bambu Studio's LAN send does; the AMS isn't used until filament mapping comes.
+     * as Bambu Studio's LAN send does. [slots] maps filaments to AMS trays
+     * (unit × 4 + tray); empty prints from the external spool.
      */
-    fun projectFile(fileName: String, md5: String, timeLapse: Boolean, bedLeveling: Boolean): String = print("project_file") {
+    fun projectFile(fileName: String, md5: String, timeLapse: Boolean, bedLeveling: Boolean, slots: Map<Int, Int> = emptyMap()): String = print("project_file") {
         put("param", "Metadata/plate_1.gcode")
         put("url", "ftp:///$fileName")
         put("subtask_name", fileName.removeSuffix(".3mf").removeSuffix(".gcode"))
@@ -62,8 +64,14 @@ internal object BambuCommands {
         put("flow_cali", false)
         put("vibration_cali", false)
         put("layer_inspect", false)
-        put("use_ams", false)
-        put("ams_mapping", JsonArray(emptyList()))
+        put("use_ams", slots.isNotEmpty())
+        put("ams_mapping", amsMapping(slots))
+    }
+
+    /** One tray per filament, in filament order; -1 for a filament not mapped. */
+    fun amsMapping(slots: Map<Int, Int>): JsonArray {
+        val count = (slots.keys.maxOrNull() ?: -1) + 1
+        return JsonArray((0 until count).map { JsonPrimitive(slots[it] ?: -1) })
     }
 
     /** Prints a plain G-code file already on the printer's storage. */

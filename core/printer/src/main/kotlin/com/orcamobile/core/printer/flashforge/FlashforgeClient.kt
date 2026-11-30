@@ -1,6 +1,8 @@
 package com.orcamobile.core.printer.flashforge
 
+import com.orcamobile.core.domain.printer.FilamentSlotReader
 import com.orcamobile.core.domain.printer.PrintHostClient
+import com.orcamobile.core.model.FilamentSlotState
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostInfo
 import com.orcamobile.core.model.PrintStartOptions
@@ -15,6 +17,7 @@ import com.orcamobile.core.printer.http.withNetworkRetries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -37,7 +40,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * (`detail` to test, `uploadGcode` to send); without them, the older protocol
  * over TCP port 8899 (`~M28` with the file's bytes, `~M29` to save, `~M23` to print).
  */
-internal class FlashforgeClient(config: PrintHostConfig, private val http: OkHttpClient) : PrintHostClient {
+internal class FlashforgeClient(config: PrintHostConfig, private val http: OkHttpClient) : PrintHostClient, FilamentSlotReader {
     private val host = normalizeBaseUrl(config.baseUrl).host
     private val serial = config.device?.trim()?.ifEmpty { null }
     private val checkCode = config.apiKey?.trim()?.ifEmpty { null }
@@ -66,10 +69,20 @@ internal class FlashforgeClient(config: PrintHostConfig, private val http: OkHtt
     ): Result<Unit> = runCatching {
         val file = File(localPath)
         val name = safeName(remoteName, file.extension.ifEmpty { "gcode" })
-        if (localApi) uploadLocal(file, name, startPrint, onProgress) else uploadTcp(file, name, startPrint, onProgress)
+        if (localApi) uploadLocal(file, name, startPrint, options.filamentSlots, onProgress) else uploadTcp(file, name, startPrint, onProgress)
     }
 
-    private suspend fun uploadLocal(file: File, name: String, startPrint: Boolean, onProgress: (Long, Long) -> Unit) {
+    /** The material station's slots (`detail`), through the local API only. */
+    override suspend fun slots(): Result<List<FilamentSlotState>> = runCatching {
+        if (!localApi) return@runCatching emptyList()
+        stationSlots(request("detail", detailBody()))
+    }
+
+    private fun detailBody() = buildJsonObject { put("serialNumber", serial); put("checkCode", checkCode) }.toString()
+
+    private suspend fun uploadLocal(file: File, name: String, startPrint: Boolean, mapping: Map<Int, Int>, onProgress: (Long, Long) -> Unit) {
+        val slots = if (mapping.isNotEmpty()) stationSlots(request("detail", detailBody())) else emptyList()
+        val mappings = materialMappings(mapping, slots)
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("gcodeFile", name, ProgressRequestBody(file, onProgress))
             .build()
@@ -82,9 +95,9 @@ internal class FlashforgeClient(config: PrintHostConfig, private val http: OkHtt
             .header("flowCalibration", "false")
             .header("firstLayerInspection", "false")
             .header("timeLapseVideo", "false")
-            .header("useMatlStation", "false")
-            .header("gcodeToolCnt", "0")
-            .header("materialMappings", Base64.getEncoder().encodeToString("[]".toByteArray()))
+            .header("useMatlStation", (mappings.isNotEmpty()).toString())
+            .header("gcodeToolCnt", mappings.size.toString())
+            .header("materialMappings", Base64.getEncoder().encodeToString(JsonArray(mappings).toString().toByteArray()))
             .post(form)
             .build()
         validate(http.newCall(request).await().bodyOrThrow())
@@ -128,6 +141,37 @@ internal class FlashforgeClient(config: PrintHostConfig, private val http: OkHtt
             }
             return answer
         }
+
+        /** `detail.matlStationInfo.slotInfos` (either case, numbers as text or numbers) → slots by their slot id. */
+        fun stationSlots(detail: JsonObject): List<FilamentSlotState> {
+            val inner = detail["detail"] as? JsonObject ?: detail
+            val station = (inner["matlStationInfo"] ?: inner["MatlStationInfo"]) as? JsonObject ?: return emptyList()
+            val infos = (station["slotInfos"] ?: station["SlotInfos"]) as? JsonArray ?: return emptyList()
+            return infos.filterIsInstance<JsonObject>().mapIndexed { i, slot ->
+                fun text(name: String) = (slot[name] as? JsonPrimitive)?.contentOrNull
+                val id = text("slotId")?.toIntOrNull() ?: (i + 1)
+                FilamentSlotState(
+                    index = id,
+                    unit = 0,
+                    loaded = text("hasFilament")?.let { it == "1" || it.equals("true", ignoreCase = true) } ?: false,
+                    type = text("materialName")?.ifBlank { null },
+                    colour = text("materialColor")?.ifBlank { null }?.uppercase(),
+                )
+            }
+        }
+
+        /** The station mapping the upload carries, as the desktop's send dialog writes it. */
+        fun materialMappings(mapping: Map<Int, Int>, slots: List<FilamentSlotState>, filamentColours: Map<Int, String> = emptyMap()): List<JsonObject> =
+            mapping.entries.sortedBy { it.key }.mapNotNull { (filament, slotId) ->
+                val slot = slots.firstOrNull { it.index == slotId } ?: return@mapNotNull null
+                buildJsonObject {
+                    put("toolId", filament)
+                    put("slotId", slotId)
+                    put("materialName", slot.type.orEmpty())
+                    put("toolMaterialColor", filamentColours[filament] ?: slot.colour.orEmpty())
+                    put("slotMaterialColor", slot.colour.orEmpty())
+                }
+            }
 
         /** Letters, digits, '.', '_' and '-' only, as the printer takes names. */
         fun safeName(path: String, fallbackExtension: String): String {

@@ -1,6 +1,8 @@
 package com.orcamobile.core.printer.creality
 
+import com.orcamobile.core.domain.printer.FilamentSlotReader
 import com.orcamobile.core.domain.printer.PrintHostClient
+import com.orcamobile.core.model.FilamentSlotState
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostInfo
 import com.orcamobile.core.model.PrintStartOptions
@@ -13,6 +15,7 @@ import com.orcamobile.core.printer.http.withNetworkRetries
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -35,10 +38,11 @@ import okhttp3.WebSocketListener
  * `set opGcodeFile` command over the WebSocket on port 9999 naming the file
  * where the model keeps G-code.
  *
- * Mapping filaments to the CFS comes with the filament mapping work; until then
- * a CFS printer starts from its spool holder, as the desktop does without a mapping.
+ * On a CFS printer, the filaments are mapped onto its slots with `colorMatch`
+ * and `multiColorPrint`, as the desktop's send dialog does; without a mapping (or
+ * when one uses the spool holder) it starts from the spool holder.
  */
-internal class CrealityPrintClient(config: PrintHostConfig, private val http: OkHttpClient) : PrintHostClient {
+internal class CrealityPrintClient(config: PrintHostConfig, private val http: OkHttpClient) : PrintHostClient, FilamentSlotReader {
     private val baseUrl = normalizeBaseUrl(config.baseUrl)
     private val token = config.apiKey?.ifBlank { null }
 
@@ -69,11 +73,51 @@ internal class CrealityPrintClient(config: PrintHostConfig, private val http: Ok
         }.build()
         val request = authorized(Request.Builder().url(baseUrl.resolve("upload/${encodeQuery(fileName)}")!!)).post(form).build()
         http.newCall(request).await().bodyOrThrow()
-        if (startPrint) start(startCommand(model, fileName, multiColour))
+        if (startPrint) {
+            val slots = if (multiColour && options.filamentSlots.isNotEmpty()) readBoxes().orEmpty() else emptyList()
+            start(startCommands(model, fileName, multiColour, options.filamentSlots, slots))
+        }
     }
 
-    /** Sends [command] over the printer's WebSocket and gives it a moment to answer (K1 firmware closes it at once instead). */
-    private suspend fun start(command: String) {
+    /** The CFS slots and spool holder, as the printer lists them (`get boxsInfo`). */
+    override suspend fun slots(): Result<List<FilamentSlotState>> = runCatching {
+        if (model() !in CFS_MODELS) return@runCatching emptyList()
+        readBoxes() ?: emptyList()
+    }
+
+    /** Asks the WebSocket for `boxsInfo`; null when the printer says no CFS is connected or doesn't answer. */
+    private suspend fun readBoxes(): List<FilamentSlotState>? {
+        val reply = CompletableDeferred<String?>()
+        val socket = http.newWebSocket(
+            Request.Builder().url("ws://${baseUrl.host}:$WEBSOCKET_PORT/").build(),
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.send(QUERY_BOXES)
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    when {
+                        // K1-family printers ping; they close the line if nobody answers.
+                        "heart_beat" in text -> webSocket.send("ok")
+                        "boxsInfo" in text -> reply.complete(text)
+                        NO_CFS.containsMatchIn(text) -> reply.complete(null)
+                    }
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    reply.complete(null)
+                }
+            },
+        )
+        try {
+            return withTimeoutOrNull(BOXES_MILLIS) { reply.await() }?.let(::parseBoxes)
+        } finally {
+            socket.close(1000, null)
+        }
+    }
+
+    /** Sends [commands] over the printer's WebSocket and gives it a moment to answer (K1 firmware closes it at once instead). */
+    private suspend fun start(commands: List<String>) {
         val opened = CompletableDeferred<Unit>()
         val answered = CompletableDeferred<Unit>()
         val socket = http.newWebSocket(
@@ -100,7 +144,9 @@ internal class CrealityPrintClient(config: PrintHostConfig, private val http: Ok
         )
         try {
             withTimeoutOrNull(CONNECT_MILLIS) { opened.await() } ?: throw IOException("The printer didn't answer in time to start the print")
-            if (!socket.send(command)) throw IOException("Couldn't send the start command to the printer")
+            for (command in commands) {
+                if (!socket.send(command)) throw IOException("Couldn't send the start command to the printer")
+            }
             withTimeoutOrNull(REPLY_MILLIS) { answered.await() }
         } finally {
             socket.close(1000, null)
@@ -129,6 +175,79 @@ internal class CrealityPrintClient(config: PrintHostConfig, private val http: Ok
 
         /** Spaces become underscores, as the desktop sends names. */
         fun safeName(name: String) = name.replace(' ', '_')
+
+        private const val BOXES_MILLIS = 6_000L
+        private const val SLOTS_PER_BOX = 4
+        private val NO_CFS = Regex("\"cfsConnect\"\\s*:\\s*0\\b")
+        private val QUERY_BOXES = buildJsonObject {
+            put("method", "get")
+            putJsonObject("params") { put("boxsInfo", 1) }
+        }.toString()
+
+        /** `boxsInfo.materialBoxs` → slots, box × 4 + material (box 0 is the spool holder); inactive CFS boxes left out. */
+        fun parseBoxes(text: String): List<FilamentSlotState> {
+            val boxes = runCatching {
+                ((Json.parseToJsonElement(text) as JsonObject)["boxsInfo"] as JsonObject)["materialBoxs"] as JsonArray
+            }.getOrNull() ?: return emptyList()
+            return boxes.filterIsInstance<JsonObject>().flatMap { box ->
+                val boxId = box.int("id") ?: return@flatMap emptyList()
+                if (box.int("type") == 0 && box.int("state") != 1) return@flatMap emptyList()
+                (box["materials"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { material ->
+                    val slot = material.int("id") ?: return@mapNotNull null
+                    val type = (material["type"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null }
+                    // Creality writes "#0RRGGBB".
+                    val colour = (material["color"] as? JsonPrimitive)?.contentOrNull?.let { if (it.length == 8 && it.startsWith('#')) "#" + it.drop(2) else it }
+                    FilamentSlotState(boxId * SLOTS_PER_BOX + slot, boxId, loaded = type != null, type = type, colour = colour?.uppercase())
+                }
+            }
+        }
+
+        private fun JsonObject.int(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+
+        /**
+         * The commands that start [fileName]: with a mapping onto CFS slots, `colorMatch` (each
+         * filament's G-code tool T1A, T1B... with its slot's type, colour, box and material) then
+         * `multiColorPrint`; otherwise the plain start.
+         */
+        fun startCommands(model: String?, fileName: String, multiColour: Boolean, mapping: Map<Int, Int>, slots: List<FilamentSlotState>): List<String> {
+            val root = if (model in USR_DATA_MODELS) "/usr/data" else "/mnt/UDISK"
+            val path = "$root/printer_data/gcodes/$fileName"
+            val chosen = mapping.entries.sortedBy { it.key }.mapNotNull { (filament, index) -> slots.firstOrNull { it.index == index }?.let { filament to it } }
+            val spoolHolder = chosen.any { (_, slot) -> slot.unit == 0 }
+            if (!multiColour || chosen.isEmpty() || spoolHolder) return listOf(startCommand(model, fileName, multiColour))
+            val colorMatch = buildJsonObject {
+                put("method", "set")
+                putJsonObject("params") {
+                    putJsonObject("colorMatch") {
+                        put("path", path)
+                        put(
+                            "list",
+                            JsonArray(
+                                chosen.map { (filament, slot) ->
+                                    buildJsonObject {
+                                        put("id", "T1" + ('A' + filament))
+                                        put("type", slot.type.orEmpty())
+                                        put("color", slot.colour.orEmpty())
+                                        put("boxId", slot.unit)
+                                        put("materialId", slot.index % SLOTS_PER_BOX)
+                                    }
+                                },
+                            ),
+                        )
+                    }
+                }
+            }.toString()
+            val multiColorPrint = buildJsonObject {
+                put("method", "set")
+                putJsonObject("params") {
+                    putJsonObject("multiColorPrint") {
+                        put("gcode", path)
+                        put("enableSelfTest", 0)
+                    }
+                }
+            }.toString()
+            return listOf(colorMatch, multiColorPrint)
+        }
 
         /** The `set opGcodeFile` command for [fileName], where [model] keeps G-code. */
         fun startCommand(model: String?, fileName: String, multiColour: Boolean): String {

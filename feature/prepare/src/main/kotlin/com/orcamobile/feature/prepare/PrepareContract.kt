@@ -6,6 +6,7 @@ import com.orcamobile.core.model.ArrangeOptions
 import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.BuildPlateSide
 import com.orcamobile.core.model.EmbossTarget
+import com.orcamobile.core.model.FilamentSlotState
 import com.orcamobile.core.model.GCodePreviewSummary
 import com.orcamobile.core.model.InstanceRef
 import com.orcamobile.core.model.InstanceTransform
@@ -267,6 +268,10 @@ data class PrintHostUiState(
     /** For hosts that take them ([PrintHostType.supportsStartOptions]); remembered between sends. */
     val startOptions: PrintStartOptions = PrintStartOptions(),
     val status: PrintHostStatus = PrintHostStatus.Idle,
+    /** The chosen printer's filament slots (AMS, CANVAS, CFS, station); empty when it has none or doesn't say. */
+    val slots: List<FilamentSlotState> = emptyList(),
+    /** Which slot each filament prints from (filament index → slot index): suggested, then as the user picks. */
+    val filamentSlots: Map<Int, Int> = emptyMap(),
 ) {
     val printer: SavedPrinter?
         get() = printers.firstOrNull { it.id == printerId }
@@ -469,6 +474,9 @@ sealed interface PrepareIntent {
     data class SelectSendTarget(val id: String) : PrepareIntent
 
     data object AddPrinter : PrepareIntent
+
+    /** Filament [filament] prints from the printer's slot [slot]; null leaves it to the printer. */
+    data class SetFilamentSlot(val filament: Int, val slot: Int?) : PrepareIntent
 
     /** The printer's own page, to watch the print just sent. */
     data object OpenPrinter : PrepareIntent

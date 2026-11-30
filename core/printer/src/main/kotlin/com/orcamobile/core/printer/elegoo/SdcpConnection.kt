@@ -333,6 +333,7 @@ internal class SdcpConnection(
             put("Calibration_switch", if (options.heatedBedLeveling) 1 else 0)
             put("PrintPlatformType", if (options.plate == BuildPlateSide.SMOOTH) 1 else 0)
             put("Tlp_Switch", if (options.timeLapse) 1 else 0)
+            putSlotMap(options.filamentSlots)
         }.map { }
 
         override suspend fun delete(files: List<PrinterFile>) = request(CMD_DELETE) {

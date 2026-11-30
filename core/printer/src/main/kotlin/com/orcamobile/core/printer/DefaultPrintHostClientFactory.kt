@@ -1,6 +1,7 @@
 package com.orcamobile.core.printer
 
 import com.orcamobile.core.common.CoroutineDispatchers
+import com.orcamobile.core.domain.printer.FilamentSlotReader
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrintHostPairing
@@ -29,6 +30,13 @@ class DefaultPrintHostClientFactory @Inject constructor(
         val pairing = byType[config.type]?.create(config, http) as? PrintHostPairing ?: return null
         return object : PrintHostPairing {
             override suspend fun pair(timeoutMillis: Long) = withContext(dispatchers.io) { pairing.pair(timeoutMillis) }
+        }
+    }
+
+    override fun slots(config: PrintHostConfig): FilamentSlotReader? {
+        val reader = byType[config.type]?.create(config, http) as? FilamentSlotReader ?: return null
+        return object : FilamentSlotReader {
+            override suspend fun slots() = withContext(dispatchers.io) { reader.slots() }
         }
     }
 }

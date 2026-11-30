@@ -345,6 +345,9 @@
     <string name="prepare_host_add_printer">Add a printer</string>
     <string name="prepare_host_open_printer">Open printer</string>
     <string name="prepare_host_prints_on_send">This printer starts printing what it\'s sent.</string>
+    <string name="prepare_host_filaments">Filaments from the printer\'s slots</string>
+    <string name="prepare_host_slot_printer">Printer\'s choice</string>
+    <string name="prepare_host_slot_mismatch">That slot holds %1$s; the plate asks for %2$s.</string>
     <string name="prepare_host_start_print">Start printing after upload</string>
     <string name="prepare_host_send">Send G-code</string>
     <string name="prepare_host_sending">Uploading… %1$d%%</string>

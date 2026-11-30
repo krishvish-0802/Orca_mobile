@@ -12,7 +12,10 @@ import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.preview.GCodePreviewRepository
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
+import com.orcamobile.core.domain.printer.PrinterConnection
+import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterRepository
+import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.project.PlateConfigResolver
 import com.orcamobile.core.domain.project.PlateEditor
@@ -29,6 +32,7 @@ import com.orcamobile.core.model.BuildPlateSide
 import com.orcamobile.core.model.CompatiblePresets
 import com.orcamobile.core.model.ConfigOption
 import com.orcamobile.core.model.EngineStatus
+import com.orcamobile.core.model.FilamentSlotState
 import com.orcamobile.core.model.GCodePreviewSummary
 import com.orcamobile.core.model.InstanceRef
 import com.orcamobile.core.model.InstanceTransform
@@ -46,6 +50,8 @@ import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostInfo
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintStartOptions
+import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.ProjectSummary
 import com.orcamobile.core.model.QueuedSend
@@ -205,6 +211,32 @@ class PrepareViewModelTest {
     private val engine = RecordingEngine()
     private val hosts = FakeHosts()
 
+    /** Elegoo printers are live, with a CANVAS holding white PLA and red PETG. */
+    private val canvas = MutableStateFlow(
+        PrinterState(
+            link = PrinterLink.Online,
+            filamentSlots = listOf(
+                FilamentSlotState(0, 0, loaded = true, type = "PLA", colour = "#FFFFFF"),
+                FilamentSlotState(1, 0, loaded = true, type = "PETG", colour = "#FF0000"),
+            ),
+        ),
+    )
+    private val connections = object : PrinterConnectionFactory {
+        override fun connect(host: PrintHostConfig): PrinterConnection? = if (host.type != PrintHostType.ELEGOO_LINK) null else object : PrinterConnection {
+            override val state = canvas
+            override val jobs = null
+            override val temperatures = null
+            override val fans = null
+            override val motion = null
+            override val light = null
+            override val camera = null
+            override val files = null
+            override val history = null
+            override val console = null
+            override fun close() = Unit
+        }
+    }
+
     private val printers = object : PrinterRepository {
         val list = MutableStateFlow(emptyList<SavedPrinter>())
         val chosen = MutableStateFlow<String?>(null)
@@ -336,6 +368,8 @@ class PrepareViewModelTest {
             SliceProjectUseCase(engine, workspace, PlateConfigResolver(printSettings)),
             PlateToolsUseCase(plateEditor, PlateConfigResolver(printSettings)),
             ImmediateQueue(hosts),
+            PrinterSessions(connections),
+            hosts,
             PresetSwitcher(picker, printSettings, optionCatalog),
             SaveProjectUseCase(projects, PlateConfigResolver(printSettings), documents),
             documents,
@@ -472,9 +506,12 @@ class PrepareViewModelTest {
         vm.onIntent(PrepareIntent.SetBuildPlate(BuildPlateSide.SMOOTH))
         vm.onIntent(PrepareIntent.SendToPrinter)
 
-        val expected = PrintStartOptions(timeLapse = true, heatedBedLeveling = true, plate = BuildPlateSide.SMOOTH)
+        // The one filament (PLA) goes to the CANVAS's PLA.
+        assertEquals(mapOf(0 to 0), vm.state.value.printHost.filamentSlots)
+        val expected = PrintStartOptions(timeLapse = true, heatedBedLeveling = true, plate = BuildPlateSide.SMOOTH, filamentSlots = mapOf(0 to 0))
         assertEquals(listOf(expected), hosts.options)
-        assertEquals(expected, settings.startOptions)
+        // The mapping goes with this print only.
+        assertEquals(expected.copy(filamentSlots = emptyMap()), settings.startOptions)
     }
 
     @Test

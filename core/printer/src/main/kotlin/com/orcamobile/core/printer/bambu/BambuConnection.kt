@@ -191,7 +191,7 @@ internal class BambuConnection(
         override suspend fun list(folder: String?) = runCatching { ftps.list().filter { folder == null || it.path.startsWith("$folder/") } }
 
         override suspend fun print(file: PrinterFile, options: PrintStartOptions): Result<Unit> = if (file.name.endsWith(".3mf", ignoreCase = true)) {
-            send(BambuCommands.projectFile(file.path.trimStart('/'), md5 = "", timeLapse = options.timeLapse, bedLeveling = options.heatedBedLeveling))
+            send(BambuCommands.projectFile(file.path.trimStart('/'), md5 = "", timeLapse = options.timeLapse, bedLeveling = options.heatedBedLeveling, slots = options.filamentSlots))
         } else {
             send(BambuCommands.gcodeFile(file.path))
         }
