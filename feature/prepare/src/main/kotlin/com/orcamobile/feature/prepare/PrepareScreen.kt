@@ -72,6 +72,7 @@ import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
+import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.model.BuildPlateSide
@@ -1031,6 +1032,7 @@ private fun LabeledSwitch(label: String, checked: Boolean, enabled: Boolean, onC
 @Composable
 private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> Unit) {
     val busy = host.status is PrintHostStatus.Sending
+    val askForNotifications = rememberAskForNotifications()
     StatusCard(title = stringResource(R.string.prepare_host_title)) {
         if (host.printers.isEmpty()) {
             Text(stringResource(R.string.prepare_host_no_printers), style = MaterialTheme.typography.bodyMedium)
@@ -1078,7 +1080,10 @@ private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> U
             )
             PrimaryPillButton(
                 text = stringResource(R.string.prepare_host_send),
-                onClick = { onIntent(PrepareIntent.SendToPrinter) },
+                onClick = {
+                    askForNotifications()
+                    onIntent(PrepareIntent.SendToPrinter)
+                },
                 enabled = host.config != null && !busy,
                 modifier = Modifier.weight(1f),
             )

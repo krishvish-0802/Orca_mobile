@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
+import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,11 +30,20 @@ data class PrinterCard(
     val selected: Boolean,
 )
 
-data class PrintersUiState(val loading: Boolean = true, val printers: List<PrinterCard> = emptyList())
+data class PrintersUiState(
+    val loading: Boolean = true,
+    val printers: List<PrinterCard> = emptyList(),
+    /** Sends waiting, going or done, oldest first. */
+    val sends: List<QueuedSend> = emptyList(),
+)
 
 sealed interface PrintersIntent {
     /** Prints go to [id] by default. */
     data class Select(val id: String) : PrintersIntent
+
+    data class CancelSend(val id: Long) : PrintersIntent
+
+    data object ClearFinishedSends : PrintersIntent
 }
 
 /** The Device tab's list: every saved printer with its live status. */
@@ -41,6 +52,7 @@ sealed interface PrintersIntent {
 class PrintersViewModel @Inject constructor(
     private val repository: PrinterRepository,
     private val sessions: PrinterSessions,
+    private val sendQueue: SendQueue,
 ) : ViewModel() {
 
     val state: StateFlow<PrintersUiState> = combine(repository.printers, repository.selected) { printers, selected -> printers to selected }
@@ -54,11 +66,14 @@ class PrintersViewModel @Inject constructor(
             }
             combine(cards) { PrintersUiState(loading = false, printers = it.toList()) }
         }
+        .combine(sendQueue.sends) { state, sends -> state.copy(sends = sends) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrintersUiState())
 
     fun onIntent(intent: PrintersIntent) {
         when (intent) {
             is PrintersIntent.Select -> viewModelScope.launch { repository.select(intent.id) }
+            is PrintersIntent.CancelSend -> sendQueue.cancel(intent.id)
+            PrintersIntent.ClearFinishedSends -> sendQueue.clearFinished()
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.printer.CameraFrames
+import com.orcamobile.core.domain.printer.PrintWatcher
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
@@ -86,6 +87,8 @@ data class PrinterUiState(
     val problem: String? = null,
     /** The console while open: what was sent and answered, oldest first; null when closed. */
     val console: List<String>? = null,
+    /** Whether the app says when this printer's print ends. */
+    val watching: Boolean = false,
 )
 
 sealed interface PrinterIntent {
@@ -99,6 +102,7 @@ sealed interface PrinterIntent {
     data object Home : PrinterIntent
     data class Jog(val axis: Axis, val millimetres: Double) : PrinterIntent
     data object ToggleConsole : PrinterIntent
+    data object ToggleWatch : PrinterIntent
     data class SendGcode(val gcode: String) : PrinterIntent
     data object ToggleCamera : PrinterIntent
     data object LoadFiles : PrinterIntent
@@ -115,6 +119,7 @@ class PrinterViewModel @Inject constructor(
     repository: PrinterRepository,
     private val sessions: PrinterSessions,
     private val cameraFrames: CameraFrames,
+    private val watcher: PrintWatcher,
 ) : ViewModel() {
     private val printerId: String = checkNotNull(savedStateHandle.get<String>(DEVICES_PRINTER_ARG)) { "No printer to show" }
     private val _state = MutableStateFlow(PrinterUiState())
@@ -128,6 +133,9 @@ class PrinterViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             repository.printers.map { list -> list.firstOrNull { it.id == printerId } }.filterNotNull().collect { printer -> follow(printer) }
+        }
+        viewModelScope.launch {
+            watcher.watched.collect { watched -> _state.update { it.copy(watching = watched.any { print -> print.printer.id == printerId }) } }
         }
     }
 
@@ -157,6 +165,9 @@ class PrinterViewModel @Inject constructor(
             is PrinterIntent.SetLight -> act { live.light?.setLight(intent.on) }
             PrinterIntent.Home -> act { live.motion?.home() }
             is PrinterIntent.Jog -> act { live.motion?.takeIf { it.canJog }?.jog(intent.axis, intent.millimetres) }
+            PrinterIntent.ToggleWatch -> _state.value.printer?.let { printer ->
+                if (_state.value.watching) watcher.stop(printer.id) else watcher.watch(printer)
+            }
             PrinterIntent.ToggleConsole -> if (_state.value.console == null) openConsole(live) else closeConsole()
             is PrinterIntent.SendGcode -> sendGcode(live, intent.gcode)
             PrinterIntent.ToggleCamera -> if (_state.value.camera == CameraUi.Off || _state.value.camera is CameraUi.Failed) startCamera(live) else stopCamera()

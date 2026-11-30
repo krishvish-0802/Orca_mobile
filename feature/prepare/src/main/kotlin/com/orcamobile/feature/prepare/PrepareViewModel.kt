@@ -11,12 +11,12 @@ import com.orcamobile.core.domain.presets.PresetSwitcher
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.preview.GCodePreviewRepository
 import com.orcamobile.core.domain.printer.PrinterRepository
+import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.project.ProjectDocuments
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
 import com.orcamobile.core.domain.settings.PrintSettingsRepository
 import com.orcamobile.core.domain.usecase.PlateToolsUseCase
-import com.orcamobile.core.domain.usecase.SendGcodeUseCase
 import com.orcamobile.core.domain.usecase.SliceProjectUseCase
 import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.HistoryAction
@@ -33,6 +33,9 @@ import com.orcamobile.core.model.PresetSelection
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.ProjectSummary
+import com.orcamobile.core.model.QueuedSend
+import com.orcamobile.core.model.SendRequest
+import com.orcamobile.core.model.SendStatus
 import com.orcamobile.core.model.SliceEvent
 import com.orcamobile.core.model.SliceResult
 import com.orcamobile.core.model.TransformEdit
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
@@ -62,7 +66,7 @@ class PrepareViewModel @Inject constructor(
     private val settings: UserSettingsRepository,
     private val sliceProject: SliceProjectUseCase,
     private val plateTools: PlateToolsUseCase,
-    private val sendGcode: SendGcodeUseCase,
+    private val sendQueue: SendQueue,
     private val switcher: PresetSwitcher,
     private val saveProject: SaveProjectUseCase,
     private val documents: ProjectDocuments,
@@ -76,7 +80,6 @@ class PrepareViewModel @Inject constructor(
     val events: Flow<PrepareEvent> = _events.receiveAsFlow()
 
     private var sliceJob: Job? = null
-    private var hostJob: Job? = null
     private var previewJob: Job? = null
     private var transformJob: Job? = null
 
@@ -104,6 +107,7 @@ class PrepareViewModel @Inject constructor(
                 updateHost { copy(printers = list, printerId = selected) }
             }
         }
+        viewModelScope.launch { followSend() }
         viewModelScope.launch { followSettingsChanges() }
         viewModelScope.launch { followWipeTower() }
     }
@@ -1043,29 +1047,32 @@ class PrepareViewModel @Inject constructor(
 
     // --- sending to a printer -----------------------------------------------
 
+    /** The send this screen queued last, followed while it goes. */
+    private var sendId: Long? = null
+
     private fun sendToPrinter() {
-        val host = _state.value.printHost.config ?: return
+        val host = _state.value.printHost
+        val printer = host.printer ?: return
         val gcode = (_state.value.slice as? SliceUiState.Done)?.gcodePath ?: return
-        val startPrint = _state.value.printHost.startPrint
-        val options = _state.value.printHost.startOptions
-        runHostTask(PrintHostStatus.Sending(0)) {
-            sendGcode(host, gcode, startPrint, options) { sent, total ->
-                val percent = if (total > 0) (sent * 100 / total).toInt() else 0
-                updateHost { if (status is PrintHostStatus.Sending) copy(status = PrintHostStatus.Sending(percent)) else this }
-            }.fold(
-                { PrintHostStatus.Sent(startPrint) },
-                { PrintHostStatus.Failed(it.message ?: "Upload failed (${it.javaClass.simpleName})") },
-            )
-        }
+        if (host.status is PrintHostStatus.Sending) return
+        sendId = sendQueue.enqueue(SendRequest(printer, gcode, File(gcode).name, host.startPrint, host.startOptions))
+        // It may have moved on already.
+        showSend(sendQueue.sends.value)
     }
 
-    private fun runHostTask(initial: PrintHostStatus, task: suspend () -> PrintHostStatus) {
-        if (hostJob?.isActive == true) return
-        updateHost { copy(status = initial) }
-        hostJob = viewModelScope.launch {
-            val result = task()
-            updateHost { copy(status = result) }
+    private suspend fun followSend() = sendQueue.sends.collect(::showSend)
+
+    /** The queued send's progress, as this screen shows it. */
+    private fun showSend(sends: List<QueuedSend>) {
+        val send = sends.firstOrNull { it.id == sendId } ?: return
+        val status = when (val status = send.status) {
+            SendStatus.Queued -> PrintHostStatus.Sending(0)
+            is SendStatus.Sending -> PrintHostStatus.Sending(status.percent)
+            is SendStatus.Sent -> PrintHostStatus.Sent(status.printing)
+            is SendStatus.Failed -> PrintHostStatus.Failed(status.message)
+            SendStatus.Cancelled -> PrintHostStatus.Idle
         }
+        updateHost { copy(status = status) }
     }
 
     private fun updateStartOptions(transform: PrintStartOptions.() -> PrintStartOptions) {

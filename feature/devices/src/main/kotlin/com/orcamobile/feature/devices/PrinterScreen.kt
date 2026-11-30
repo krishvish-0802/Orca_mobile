@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
 import com.orcamobile.core.model.Heater
@@ -132,7 +133,7 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                 }
             }
             if (state.abilities.camera) CameraCard(state.camera, enabled = status.link == PrinterLink.Online) { onIntent(PrinterIntent.ToggleCamera) }
-            JobCard(status, state.abilities, onIntent)
+            JobCard(status, state.abilities, state.watching, onIntent)
             if (status.heaters.isNotEmpty()) TemperatureCard(status.heaters, state.abilities.heaters, onIntent)
             if (state.abilities.fans.isNotEmpty() || state.abilities.speed != null || state.abilities.light || state.abilities.home || state.abilities.jog) {
                 ControlsCard(status, state.abilities, onIntent)
@@ -173,7 +174,7 @@ private fun CameraCard(camera: CameraUi, enabled: Boolean, onToggle: () -> Unit)
 }
 
 @Composable
-private fun JobCard(status: PrinterState, abilities: PrinterAbilities, onIntent: (PrinterIntent) -> Unit) {
+private fun JobCard(status: PrinterState, abilities: PrinterAbilities, watching: Boolean, onIntent: (PrinterIntent) -> Unit) {
     var confirmStop by remember { mutableStateOf(false) }
     StatusCard(title = statusText(status)) {
         val job = status.job
@@ -202,6 +203,16 @@ private fun JobCard(status: PrinterState, abilities: PrinterAbilities, onIntent:
                     }
                 }
                 OutlinedButton(onClick = { confirmStop = true }, enabled = status.machine != MachineState.STOPPING) { Text(stringResource(R.string.devices_stop)) }
+            }
+        }
+        if (status.machine.active || watching) {
+            val askForNotifications = rememberAskForNotifications()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.devices_notify_when_done), modifier = Modifier.weight(1f))
+                Switch(checked = watching, onCheckedChange = { on ->
+                    if (on) askForNotifications()
+                    onIntent(PrinterIntent.ToggleWatch)
+                })
             }
         }
     }

@@ -106,4 +106,13 @@
     <string name="devices_hint_flashair">FlashAir cards keep the file; start the print on the printer.</string>
     <string name="devices_access_code">Access code</string>
     <string name="devices_hint_bambu">Turn on LAN Only mode and Developer Mode on the printer (Settings › Network). The access code is shown there; the serial number is under Settings › Device. Not yet tried on a Bambu printer.</string>
+    <string name="devices_sends">Sending</string>
+    <string name="devices_send_to">%1$s → %2$s</string>
+    <string name="devices_send_queued">Waiting</string>
+    <string name="devices_send_sending">Sending… %1$d%%</string>
+    <string name="devices_send_sent">Sent</string>
+    <string name="devices_send_printing">Sent; printing</string>
+    <string name="devices_send_cancelled">Cancelled</string>
+    <string name="devices_sends_clear">Clear finished</string>
+    <string name="devices_notify_when_done">Notify me when it\'s done</string>
 </resources>

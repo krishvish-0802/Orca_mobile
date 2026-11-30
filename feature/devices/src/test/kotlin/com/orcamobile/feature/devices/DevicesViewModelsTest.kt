@@ -11,13 +11,16 @@ import com.orcamobile.core.domain.printer.MotionControl
 import com.orcamobile.core.domain.printer.PrintHistory
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
+import com.orcamobile.core.domain.printer.PrintWatcher
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterDiscovery
 import com.orcamobile.core.domain.printer.PrinterFiles
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
+import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.printer.TemperatureControl
+import com.orcamobile.core.domain.printer.WatchedPrint
 import com.orcamobile.core.domain.usecase.TestPrintHostUseCase
 import com.orcamobile.core.model.CameraFeed
 import com.orcamobile.core.model.DiscoveredPrinter
@@ -30,7 +33,9 @@ import com.orcamobile.core.model.PrintJob
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.SendRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -117,6 +122,24 @@ class DevicesViewModelsTest {
         override fun frames(feed: CameraFeed) = emptyFlow<ByteArray>()
     }
 
+    private val queue = object : SendQueue {
+        override val sends = MutableStateFlow(emptyList<QueuedSend>())
+        override fun enqueue(request: SendRequest) = 0L
+        override fun cancel(id: Long) = Unit
+        override fun clearFinished() = Unit
+    }
+
+    /** Watches by remembering. */
+    private val watcher = object : PrintWatcher {
+        override val watched = MutableStateFlow(emptyList<WatchedPrint>())
+        override fun watch(printer: SavedPrinter) {
+            watched.value = watched.value + WatchedPrint(printer, MachineState.PRINTING, null, null)
+        }
+        override fun stop(printerId: String) {
+            watched.value = watched.value.filterNot { it.printer.id == printerId }
+        }
+    }
+
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -126,7 +149,7 @@ class DevicesViewModelsTest {
     @Test
     fun `the list shows each printer's live status, and the one prints go to`() = runTest {
         val repository = Repository(listOf(centauri, klipper))
-        val vm = PrintersViewModel(repository, PrinterSessions(factory))
+        val vm = PrintersViewModel(repository, PrinterSessions(factory), queue)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
         val cards = vm.state.first { !it.loading }.printers
@@ -146,7 +169,7 @@ class DevicesViewModelsTest {
 
     @Test
     fun `a printer's controls reach it, and what it refuses is shown`() = runTest {
-        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames)
+        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher)
         val state = vm.awaitPrinter()
         assertTrue(state.abilities.jobs)
         assertEquals(setOf(HeaterKind.NOZZLE, HeaterKind.BED), state.abilities.heaters)
@@ -163,6 +186,11 @@ class DevicesViewModelsTest {
         vm.onIntent(PrinterIntent.ToggleCamera)
         assertEquals(CameraUi.Off, vm.state.value.camera)
         assertEquals(listOf("camera on", "camera off"), connection.calls.takeLast(2))
+
+        vm.onIntent(PrinterIntent.ToggleWatch)
+        assertTrue(vm.state.value.watching)
+        vm.onIntent(PrinterIntent.ToggleWatch)
+        assertEquals(false, vm.state.value.watching)
     }
 
     @Test

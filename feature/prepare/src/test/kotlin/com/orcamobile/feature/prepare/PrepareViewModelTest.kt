@@ -13,6 +13,7 @@ import com.orcamobile.core.domain.preview.GCodePreviewRepository
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrinterRepository
+import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.project.PlateConfigResolver
 import com.orcamobile.core.domain.project.PlateEditor
 import com.orcamobile.core.domain.project.ProjectDocuments
@@ -20,7 +21,6 @@ import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
 import com.orcamobile.core.domain.settings.PrintSettingsRepository
 import com.orcamobile.core.domain.usecase.PlateToolsUseCase
-import com.orcamobile.core.domain.usecase.SendGcodeUseCase
 import com.orcamobile.core.domain.usecase.SliceProjectUseCase
 import com.orcamobile.core.model.ArrangeOptions
 import com.orcamobile.core.model.Axes
@@ -48,7 +48,10 @@ import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.ProjectSummary
+import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.SendRequest
+import com.orcamobile.core.model.SendStatus
 import com.orcamobile.core.model.SettingsEdits
 import com.orcamobile.core.model.SliceEvent
 import com.orcamobile.core.model.SliceRequest
@@ -332,7 +335,7 @@ class PrepareViewModelTest {
             settings,
             SliceProjectUseCase(engine, workspace, PlateConfigResolver(printSettings)),
             PlateToolsUseCase(plateEditor, PlateConfigResolver(printSettings)),
-            SendGcodeUseCase(hosts),
+            ImmediateQueue(hosts),
             PresetSwitcher(picker, printSettings, optionCatalog),
             SaveProjectUseCase(projects, PlateConfigResolver(printSettings), documents),
             documents,
@@ -1014,5 +1017,24 @@ class PrepareViewModelTest {
 
         vm.onIntent(PrepareIntent.OpenMeshTool(MeshTool.MEASURE))
         assertFalse(vm.state.value.historyUsable)
+    }
+
+    /** Sends at once, as the queue would in time. */
+    private class ImmediateQueue(private val hosts: PrintHostClientFactory) : SendQueue {
+        override val sends = MutableStateFlow(emptyList<QueuedSend>())
+
+        override fun enqueue(request: SendRequest): Long {
+            val id = sends.value.size + 1L
+            val result = runBlocking {
+                hosts.create(request.printer.host).upload(request.gcodePath, request.remoteName, request.startPrint, request.options)
+            }
+            val status = result.fold({ SendStatus.Sent(request.startPrint) }, { SendStatus.Failed(it.message.orEmpty()) })
+            sends.value = sends.value + QueuedSend(id, request, status)
+            return id
+        }
+
+        override fun cancel(id: Long) = Unit
+
+        override fun clearFinished() = Unit
     }
 }

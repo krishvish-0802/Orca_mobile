@@ -22,6 +22,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.model.HeaterKind
+import com.orcamobile.core.model.QueuedSend
+import com.orcamobile.core.model.SendStatus
 
 @Composable
 fun PrintersRoute(
@@ -85,6 +89,9 @@ fun PrintersScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (state.sends.isNotEmpty()) {
+                    item(key = "sends") { SendsCard(state.sends, onIntent) }
+                }
                 items(state.printers, key = { it.printer.id }) { card ->
                     PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
                 }
@@ -134,3 +141,38 @@ private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () 
         }
     }
 }
+
+/** The send queue: what is waiting, going and done, with cancel. */
+@Composable
+private fun SendsCard(sends: List<QueuedSend>, onIntent: (PrintersIntent) -> Unit) {
+    StatusCard(title = stringResource(R.string.devices_sends)) {
+        for (send in sends.takeLast(MAX_SENDS_SHOWN)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.devices_send_to, send.request.remoteName, send.request.printer.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val status = send.status
+                    Text(
+                        when (status) {
+                            SendStatus.Queued -> stringResource(R.string.devices_send_queued)
+                            is SendStatus.Sending -> stringResource(R.string.devices_send_sending, status.percent)
+                            is SendStatus.Sent -> stringResource(if (status.printing) R.string.devices_send_printing else R.string.devices_send_sent)
+                            is SendStatus.Failed -> status.message
+                            SendStatus.Cancelled -> stringResource(R.string.devices_send_cancelled)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status is SendStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (status is SendStatus.Sending) LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+                if (!send.status.finished) {
+                    TextButton(onClick = { onIntent(PrintersIntent.CancelSend(send.id)) }) { Text(stringResource(R.string.devices_cancel)) }
+                }
+            }
+        }
+        if (sends.any { it.status.finished }) {
+            TextButton(onClick = { onIntent(PrintersIntent.ClearFinishedSends) }) { Text(stringResource(R.string.devices_sends_clear)) }
+        }
+    }
+}
+
+private const val MAX_SENDS_SHOWN = 5
