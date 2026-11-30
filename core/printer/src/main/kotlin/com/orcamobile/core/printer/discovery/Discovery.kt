@@ -79,6 +79,44 @@ internal class Broadcasts @Inject constructor(
         }
     }.flowOn(dispatchers.io)
 
+    /**
+     * Listens on UDP [port] for [timeoutMillis] for what devices announce there
+     * (Bambu printers' SSDP notices), after sending [probe] to each of [probePorts]
+     * to ask them to announce now.
+     */
+    fun listen(port: Int, timeoutMillis: Long, probe: ByteArray? = null, probePorts: List<Int> = emptyList()): Flow<BroadcastReply> = channelFlow {
+        val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+        val lock = wifi?.createMulticastLock("orca-discovery")?.apply { setReferenceCounted(false) }
+        runCatching { lock?.acquire() }
+        val socket = DatagramSocket(null)
+        try {
+            socket.reuseAddress = true
+            socket.broadcast = true
+            socket.soTimeout = SLICE_MILLIS
+            network.current()?.let { runCatching { it.bindSocket(socket) } }
+            socket.bind(java.net.InetSocketAddress(port))
+            if (probe != null) {
+                for (address in broadcastAddresses() + InetAddress.getByName(SSDP_GROUP)) {
+                    for (probePort in probePorts) runCatching { socket.send(DatagramPacket(probe, probe.size, address, probePort)) }
+                }
+            }
+            val deadline = System.currentTimeMillis() + timeoutMillis
+            val buffer = ByteArray(8 * 1024)
+            while (System.currentTimeMillis() < deadline) {
+                val packet = DatagramPacket(buffer, buffer.size)
+                try {
+                    socket.receive(packet)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                }
+                send(BroadcastReply(String(packet.data, packet.offset, packet.length), packet.address.hostAddress.orEmpty()))
+            }
+        } finally {
+            socket.close()
+            runCatching { lock?.release() }
+        }
+    }.flowOn(dispatchers.io)
+
     /** The Wi-Fi subnet's broadcast address, and the limited broadcast (255.255.255.255). */
     private fun broadcastAddresses(): List<InetAddress> {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -97,5 +135,6 @@ internal class Broadcasts @Inject constructor(
 
     private companion object {
         const val SLICE_MILLIS = 250
+        const val SSDP_GROUP = "239.255.255.250"
     }
 }

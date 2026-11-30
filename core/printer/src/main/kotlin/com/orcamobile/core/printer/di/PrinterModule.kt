@@ -19,13 +19,17 @@ import com.orcamobile.core.printer.PrintHostAdapter
 import com.orcamobile.core.printer.PrusaLinkAdapter
 import com.orcamobile.core.printer.RepetierAdapter
 import com.orcamobile.core.printer.UltiMakerAdapter
+import com.orcamobile.core.printer.bambu.BambuAdapter
+import com.orcamobile.core.printer.bambu.BambuDiscovery
 import com.orcamobile.core.printer.discovery.CompositePrinterDiscovery
 import com.orcamobile.core.printer.discovery.PrinterDiscoverer
 import com.orcamobile.core.printer.elegoo.ElegooLinkAdapter
 import com.orcamobile.core.printer.elegoo.SdcpDiscovery
+import com.orcamobile.core.printer.http.CertificatePins
 import com.orcamobile.core.printer.http.HttpCameraFrames
 import com.orcamobile.core.printer.http.LanSocketFactory
 import com.orcamobile.core.printer.http.LocalNetworkTracker
+import com.orcamobile.core.printer.http.PreferenceCertificatePins
 import com.orcamobile.core.printer.moonraker.MoonrakerAdapter
 import com.orcamobile.core.printer.octoprint.OctoPrintAdapter
 import dagger.Binds
@@ -97,6 +101,17 @@ internal interface PrinterModule {
     @Binds
     @IntoSet
     fun flashforge(adapter: FlashforgeAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun bambu(adapter: BambuAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun bambuDiscovery(impl: BambuDiscovery): PrinterDiscoverer
+
+    @Binds
+    fun certificatePins(impl: PreferenceCertificatePins): CertificatePins
 
     @Binds
     fun connections(impl: DefaultPrinterConnectionFactory): PrinterConnectionFactory

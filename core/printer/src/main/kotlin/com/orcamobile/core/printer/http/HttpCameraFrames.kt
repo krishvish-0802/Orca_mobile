@@ -3,6 +3,7 @@ package com.orcamobile.core.printer.http
 import com.orcamobile.core.common.CoroutineDispatchers
 import com.orcamobile.core.domain.printer.CameraFrames
 import com.orcamobile.core.model.CameraFeed
+import com.orcamobile.core.printer.bambu.BambuCamera
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,12 +21,14 @@ import okhttp3.Request
 /**
  * Printer cameras over HTTP: an MJPEG stream (`multipart/x-mixed-replace`, as
  * the Centauri Carbon, Klipper's crowsnest and OctoPrint's mjpg-streamer serve)
- * read frame by frame, or JPEG snapshots fetched one after another.
+ * read frame by frame, or JPEG snapshots fetched one after another; and Bambu's
+ * JPEG socket ([BambuCamera]).
  */
 @Singleton
-class HttpCameraFrames @Inject constructor(
+class HttpCameraFrames @Inject internal constructor(
     http: OkHttpClient,
     private val dispatchers: CoroutineDispatchers,
+    private val bambu: BambuCamera,
 ) : CameraFrames {
     // A stream runs as long as it is watched.
     private val http = http.newBuilder().readTimeout(15, TimeUnit.SECONDS).build()
@@ -33,6 +36,10 @@ class HttpCameraFrames @Inject constructor(
     override fun frames(feed: CameraFeed): Flow<ByteArray> = when (feed) {
         is CameraFeed.Mjpeg -> mjpeg(feed.url)
         is CameraFeed.Snapshots -> snapshots(feed)
+        is CameraFeed.Socket -> when (feed.protocol) {
+            BambuCamera.PROTOCOL -> bambu.frames(feed, http.socketFactory)
+            else -> flow { throw IOException("Unknown camera protocol ${feed.protocol}") }
+        }
     }.flowOn(dispatchers.io)
 
     private fun mjpeg(url: String): Flow<ByteArray> = flow {

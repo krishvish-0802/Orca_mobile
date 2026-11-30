@@ -47,6 +47,12 @@ enum class PrintHostType(
     CREALITY_PRINT("Creality (CrealityPrint)"),
     /** Flashforge Adventurer 5M/5X and others: the local API with serial number and check code, else the TCP protocol on 8899. */
     FLASHFORGE("Flashforge", fields = setOf(HostField.API_KEY, HostField.DEVICE)),
+    /**
+     * Bambu Lab printers in LAN-only Developer Mode: MQTT over TLS (8883) and FTPS (990),
+     * signed in as "bblp" with the access code ([HostField.API_KEY]); topics are named by
+     * the printer's serial number ([HostField.DEVICE]).
+     */
+    BAMBU_LAN("Bambu Lab (Developer Mode)", supportsStartOptions = true, fields = setOf(HostField.API_KEY, HostField.DEVICE)),
 }
 
 /** Which side of a two-sided build plate is up, as the Elegoo Centauri Carbon asks. */

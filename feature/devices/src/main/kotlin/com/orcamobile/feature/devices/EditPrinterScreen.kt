@@ -191,6 +191,7 @@ private fun HostFields(state: EditPrinterUiState, onIntent: (EditPrinterIntent) 
             label = stringResource(
                 when (state.type) {
                     PrintHostType.FLASHFORGE -> R.string.devices_check_code
+                    PrintHostType.BAMBU_LAN -> R.string.devices_access_code
                     PrintHostType.CREALITY_PRINT -> R.string.devices_token
                     else -> R.string.devices_api_key
                 },
@@ -209,7 +210,7 @@ private fun HostFields(state: EditPrinterUiState, onIntent: (EditPrinterIntent) 
         }
     }
     if (HostField.DEVICE in fields) {
-        HostTextField(state.device, stringResource(if (state.type == PrintHostType.FLASHFORGE) R.string.devices_serial else R.string.devices_repetier_printer), secret = false) {
+        HostTextField(state.device, stringResource(if (state.type == PrintHostType.REPETIER) R.string.devices_repetier_printer else R.string.devices_serial), secret = false) {
             onIntent(EditPrinterIntent.SetDevice(it))
         }
     }
@@ -237,6 +238,7 @@ private fun hostHint(type: PrintHostType): Int? = when (type) {
     PrintHostType.REPETIER -> R.string.devices_hint_repetier
     PrintHostType.FLASHFORGE -> R.string.devices_hint_flashforge
     PrintHostType.FLASH_AIR -> R.string.devices_hint_flashair
+    PrintHostType.BAMBU_LAN -> R.string.devices_hint_bambu
     else -> null
 }
 

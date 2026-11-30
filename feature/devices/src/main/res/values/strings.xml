@@ -104,4 +104,6 @@
     <string name="devices_hint_repetier">The API key is in Repetier-Server\'s settings, under Global settings › API key.</string>
     <string name="devices_hint_flashforge">With the serial number and check code (in the printer\'s network settings) the app uses Flashforge\'s local API; without them, the older protocol.</string>
     <string name="devices_hint_flashair">FlashAir cards keep the file; start the print on the printer.</string>
+    <string name="devices_access_code">Access code</string>
+    <string name="devices_hint_bambu">Turn on LAN Only mode and Developer Mode on the printer (Settings › Network). The access code is shown there; the serial number is under Settings › Device. Not yet tried on a Bambu printer.</string>
 </resources>

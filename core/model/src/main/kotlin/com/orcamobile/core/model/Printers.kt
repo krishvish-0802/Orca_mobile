@@ -135,4 +135,13 @@ sealed interface CameraFeed {
 
     /** Single JPEG frames, fetched one after another. */
     data class Snapshots(val url: String, val intervalMillis: Long = 1_000) : CameraFeed
+
+    /**
+     * A printer's own camera protocol over a socket ([protocol] names it, e.g. Bambu's
+     * JPEG stream on port 6000), signed in with [user] and [password].
+     */
+    data class Socket(val protocol: String, val host: String, val port: Int, val user: String, val password: String) : CameraFeed {
+        // Kept out of logs and crash reports.
+        override fun toString() = "Socket($protocol, $host:$port)"
+    }
 }
