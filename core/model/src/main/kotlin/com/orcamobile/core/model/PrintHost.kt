@@ -8,6 +8,8 @@ enum class HostField {
     PASSWORD,
     /** Which printer behind the host ([PrintHostConfig.device]): Repetier's printer, Flashforge's serial number. */
     DEVICE,
+    /** The serial line's speed, over USB (kept in [PrintHostConfig.device]). */
+    BAUD_RATE,
 }
 
 /**
@@ -17,12 +19,14 @@ enum class HostField {
  * @property supportsStartOptions whether the host takes [PrintStartOptions] when it starts a print.
  * @property fields what it asks for besides the address; any may be left empty where the host allows.
  * @property printsWhatItIsSent whether every upload starts printing (the host keeps no files to start later).
+ * @property needsAddress whether it is reached at a network address (not over USB).
  */
 enum class PrintHostType(
     val displayName: String,
     val supportsStartOptions: Boolean = false,
     val fields: Set<HostField> = setOf(HostField.API_KEY),
     val printsWhatItIsSent: Boolean = false,
+    val needsAddress: Boolean = true,
 ) {
     MOONRAKER("Klipper (Moonraker)"),
     OCTOPRINT("OctoPrint"),
@@ -53,7 +57,15 @@ enum class PrintHostType(
      * the printer's serial number ([HostField.DEVICE]).
      */
     BAMBU_LAN("Bambu Lab (Developer Mode)", supportsStartOptions = true, fields = setOf(HostField.API_KEY, HostField.DEVICE)),
+    /**
+     * A printer plugged into the phone (USB OTG), printed to as OctoPrint does over serial:
+     * the phone sends the G-code line by line while it prints.
+     */
+    USB_SERIAL("USB cable (OTG)", fields = setOf(HostField.BAUD_RATE), printsWhatItIsSent = true, needsAddress = false),
 }
+
+/** What [PrintHostConfig.baseUrl] holds for hosts that aren't reached at an address. */
+const val USB_ADDRESS = "usb"
 
 /** Which side of a two-sided build plate is up, as the Elegoo Centauri Carbon asks. */
 enum class BuildPlateSide {
@@ -79,7 +91,7 @@ data class PrintStartOptions(
  * @property baseUrl e.g. `http://192.168.1.50:7125`; a bare host gets `http://`.
  * @property apiKey sent as `X-Api-Key` when set (or as the host's own key or code: see [PrintHostType]).
  * @property user and [password] for hosts that sign in ([HostField]).
- * @property device which printer behind the host ([HostField.DEVICE]).
+ * @property device which printer behind the host ([HostField.DEVICE]), or the baud rate over USB ([HostField.BAUD_RATE]).
  */
 data class PrintHostConfig(
     val type: PrintHostType,

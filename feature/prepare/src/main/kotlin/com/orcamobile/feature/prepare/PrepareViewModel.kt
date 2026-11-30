@@ -1055,12 +1055,13 @@ class PrepareViewModel @Inject constructor(
         val printer = host.printer ?: return
         val gcode = (_state.value.slice as? SliceUiState.Done)?.gcodePath ?: return
         if (host.status is PrintHostStatus.Sending) return
-        sendId = sendQueue.enqueue(SendRequest(printer, gcode, File(gcode).name, host.startPrint, host.startOptions))
+        val startPrint = host.startPrint || printer.host.type.printsWhatItIsSent
+        sendId = sendQueue.enqueue(SendRequest(printer, gcode, File(gcode).name, startPrint, host.startOptions))
         // It may have moved on already.
         showSend(sendQueue.sends.value)
     }
 
-    private suspend fun followSend() = sendQueue.sends.collect(::showSend)
+    private suspend fun followSend(): Nothing = sendQueue.sends.collect(::showSend)
 
     /** The queued send's progress, as this screen shows it. */
     private fun showSend(sends: List<QueuedSend>) {

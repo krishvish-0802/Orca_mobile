@@ -12,6 +12,7 @@ import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.USB_ADDRESS
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -48,7 +49,7 @@ data class EditPrinterUiState(
 ) {
     /** The host settings, with only what its type asks for. */
     val host: PrintHostConfig?
-        get() = address.trim().takeIf { it.isNotEmpty() }?.let { address ->
+        get() = (if (type.needsAddress) address.trim() else USB_ADDRESS).takeIf { it.isNotEmpty() }?.let { address ->
             fun field(field: HostField, value: String) = value.trim().takeIf { field in type.fields && it.isNotEmpty() }
             PrintHostConfig(
                 type = type,
@@ -57,7 +58,7 @@ data class EditPrinterUiState(
                 user = field(HostField.USER, user),
                 // Passwords keep their spaces.
                 password = password.takeIf { HostField.PASSWORD in type.fields && it.isNotEmpty() },
-                device = field(HostField.DEVICE, device),
+                device = field(HostField.DEVICE, device) ?: field(HostField.BAUD_RATE, device),
             )
         }
 

@@ -120,15 +120,17 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                 onSelect = { name -> HOST_TYPES.firstOrNull { it.displayName == name }?.let { onIntent(EditPrinterIntent.SetType(it)) } },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = state.address,
-                onValueChange = { onIntent(EditPrinterIntent.SetAddress(it)) },
-                label = { Text(stringResource(R.string.devices_address)) },
-                placeholder = { Text("192.168.1.50") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (state.type.needsAddress) {
+                OutlinedTextField(
+                    value = state.address,
+                    onValueChange = { onIntent(EditPrinterIntent.SetAddress(it)) },
+                    label = { Text(stringResource(R.string.devices_address)) },
+                    placeholder = { Text("192.168.1.50") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             HostFields(state, onIntent)
             if (state.pairable) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -209,6 +211,17 @@ private fun HostFields(state: EditPrinterUiState, onIntent: (EditPrinterIntent) 
             onIntent(EditPrinterIntent.SetPassword(it))
         }
     }
+    if (HostField.BAUD_RATE in fields) {
+        OutlinedTextField(
+            value = state.device,
+            onValueChange = { onIntent(EditPrinterIntent.SetDevice(it.filter(Char::isDigit))) },
+            label = { Text(stringResource(R.string.devices_baud_rate)) },
+            placeholder = { Text("115200") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     if (HostField.DEVICE in fields) {
         HostTextField(state.device, stringResource(if (state.type == PrintHostType.REPETIER) R.string.devices_repetier_printer else R.string.devices_serial), secret = false) {
             onIntent(EditPrinterIntent.SetDevice(it))
@@ -239,6 +252,7 @@ private fun hostHint(type: PrintHostType): Int? = when (type) {
     PrintHostType.FLASHFORGE -> R.string.devices_hint_flashforge
     PrintHostType.FLASH_AIR -> R.string.devices_hint_flashair
     PrintHostType.BAMBU_LAN -> R.string.devices_hint_bambu
+    PrintHostType.USB_SERIAL -> R.string.devices_hint_usb
     else -> null
 }
 

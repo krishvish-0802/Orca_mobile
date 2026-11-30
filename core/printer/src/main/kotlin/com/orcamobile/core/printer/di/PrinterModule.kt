@@ -32,6 +32,7 @@ import com.orcamobile.core.printer.http.LocalNetworkTracker
 import com.orcamobile.core.printer.http.PreferenceCertificatePins
 import com.orcamobile.core.printer.moonraker.MoonrakerAdapter
 import com.orcamobile.core.printer.octoprint.OctoPrintAdapter
+import com.orcamobile.core.printer.usb.UsbAdapter
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -105,6 +106,10 @@ internal interface PrinterModule {
     @Binds
     @IntoSet
     fun bambu(adapter: BambuAdapter): PrintHostAdapter
+
+    @Binds
+    @IntoSet
+    fun usb(adapter: UsbAdapter): PrintHostAdapter
 
     @Binds
     @IntoSet

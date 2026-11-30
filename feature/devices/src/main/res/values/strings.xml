@@ -115,4 +115,6 @@
     <string name="devices_send_cancelled">Cancelled</string>
     <string name="devices_sends_clear">Clear finished</string>
     <string name="devices_notify_when_done">Notify me when it\'s done</string>
+    <string name="devices_baud_rate">Baud rate (115200 when empty)</string>
+    <string name="devices_hint_usb">Plug the printer into the phone with a USB OTG cable. The phone sends the G-code as the printer prints it, so keep the phone plugged in and the app running until the print ends. Works with Marlin, Prusa and RepRap firmware over CDC, CH340 or CP210x USB chips.</string>
 </resources>

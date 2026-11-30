@@ -344,6 +344,7 @@
     <string name="prepare_host_no_printers">Add your printer to send prints to it from here.</string>
     <string name="prepare_host_add_printer">Add a printer</string>
     <string name="prepare_host_open_printer">Open printer</string>
+    <string name="prepare_host_prints_on_send">This printer starts printing what it\'s sent.</string>
     <string name="prepare_host_start_print">Start printing after upload</string>
     <string name="prepare_host_send">Send G-code</string>
     <string name="prepare_host_sending">Uploading… %1$d%%</string>

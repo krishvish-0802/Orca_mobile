@@ -1055,11 +1055,16 @@ private fun PrintHostCard(host: PrintHostUiState, onIntent: (PrepareIntent) -> U
         TextButton(onClick = { onIntent(PrepareIntent.AddPrinter) }, enabled = !busy) {
             Text(stringResource(R.string.prepare_host_add_printer))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Switch(checked = host.startPrint, onCheckedChange = { onIntent(PrepareIntent.SetStartPrint(it)) }, enabled = !busy)
-            Text(stringResource(R.string.prepare_host_start_print))
+        val printsOnSend = host.config?.type?.printsWhatItIsSent == true
+        if (printsOnSend) {
+            Text(stringResource(R.string.prepare_host_prints_on_send), style = MaterialTheme.typography.bodySmall)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(checked = host.startPrint, onCheckedChange = { onIntent(PrepareIntent.SetStartPrint(it)) }, enabled = !busy)
+                Text(stringResource(R.string.prepare_host_start_print))
+            }
         }
-        if (host.startPrint && host.takesStartOptions) StartOptions(host.startOptions, enabled = !busy, onIntent)
+        if ((host.startPrint || printsOnSend) && host.takesStartOptions) StartOptions(host.startOptions, enabled = !busy, onIntent)
         when (val status = host.status) {
             PrintHostStatus.Idle -> Unit
             is PrintHostStatus.Sending -> {
