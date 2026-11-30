@@ -86,6 +86,16 @@ class PrepareViewModel @Inject constructor(
     private val _events = Channel<PrepareEvent>(Channel.BUFFERED)
     val events: Flow<PrepareEvent> = _events.receiveAsFlow()
 
+    /** The printer whose slots are followed, and how. */
+    private var slotsPrinter: SavedPrinter? = null
+    private var slotsJob: Job? = null
+
+    /** What the user chose per filament (null: the printer's choice), kept while the printer's slots change. */
+    private val pickedSlots = mutableMapOf<Int, Int?>()
+
+    /** The send this screen queued last, followed while it goes. */
+    private var sendId: Long? = null
+
     private var sliceJob: Job? = null
     private var previewJob: Job? = null
     private var transformJob: Job? = null
@@ -1060,13 +1070,6 @@ class PrepareViewModel @Inject constructor(
 
     // --- sending to a printer -----------------------------------------------
 
-    /** The printer whose slots are followed, and how. */
-    private var slotsPrinter: SavedPrinter? = null
-    private var slotsJob: Job? = null
-
-    /** What the user chose per filament (null: the printer's choice), kept while the printer's slots change. */
-    private val pickedSlots = mutableMapOf<Int, Int?>()
-
     /** Follows the chosen printer's filament slots: live where it has a connection, else read once. */
     private fun followSlots() {
         val printer = _state.value.printHost.printer
@@ -1114,9 +1117,6 @@ class PrepareViewModel @Inject constructor(
         }
         updateHost { copy(filamentSlots = mapping) }
     }
-
-    /** The send this screen queued last, followed while it goes. */
-    private var sendId: Long? = null
 
     private fun sendToPrinter() {
         val host = _state.value.printHost
