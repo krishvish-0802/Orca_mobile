@@ -1,6 +1,8 @@
 package com.orcamobile.feature.calibration
 
 import com.orcamobile.core.domain.calibration.CalibrationEngine
+import com.orcamobile.core.domain.calibration.CalibrationRuns
+import com.orcamobile.core.domain.calibration.FinishCalibrationUseCase
 import com.orcamobile.core.domain.calibration.StartCalibrationUseCase
 import com.orcamobile.core.domain.engine.PresetCatalog
 import com.orcamobile.core.domain.model.UserSettingsRepository
@@ -169,6 +171,16 @@ class CalibrationTest {
             )
         }
 
+        val applied = mutableListOf<Triple<PlateConfig, Int, Map<String, String>>>()
+
+        override suspend fun values(config: PlateConfig, filament: Int, keys: List<String>) =
+            Result.success(mapOf("filament_flow_ratio" to "0.98").filterKeys { it in keys })
+
+        override suspend fun apply(config: PlateConfig, filament: Int, values: Map<String, String>): Result<Map<String, String>> {
+            applied += Triple(config, filament, values)
+            return Result.success(values.mapValues { (_, v) -> if (filament == 1) "0.98,$v" else v })
+        }
+
         override suspend fun printer(config: PlateConfig, filament: Int) =
             Result.success(klipper.copy(temperatureStart = if (filament == 1) 250 else 220, temperatureEnd = if (filament == 1) 220 else 190))
     }
@@ -176,10 +188,12 @@ class CalibrationTest {
     private val engine = FakeEngine()
     private val edits = FakeEdits().apply { values["layer_height"] = "0.16" }
     private val opened = OpenedProjects()
+    private val runs = CalibrationRuns()
 
-    private fun viewModel(saved: PresetSelection? = selection) = CalibrationViewModel(
-        StartCalibrationUseCase(engine, PresetPicker(FakeCatalog(), FakeSettings(saved)), edits, opened),
-    )
+    private fun viewModel(saved: PresetSelection? = selection): CalibrationViewModel {
+        val start = StartCalibrationUseCase(engine, PresetPicker(FakeCatalog(), FakeSettings(saved)), edits, opened, runs)
+        return CalibrationViewModel(start, FinishCalibrationUseCase(engine, edits, runs, start), runs)
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -242,5 +256,89 @@ class CalibrationTest {
         assertEquals("The calibration model has no objects", vm.state.value.error)
         assertIs<VfaForm>(vm.state.value.form)
         assertTrue(edits.values.keys == setOf("layer_height"))
+    }
+
+    // --- results ---------------------------------------------------------------
+
+    @Test
+    fun `readings become settings as the generator stepped them`() {
+        assertEquals(mapOf("filament_max_volumetric_speed" to "17"), MaxFlowrateResult(5.0, 0.5, 24.0).values(emptyMap(), marlin))
+        assertEquals(
+            mapOf("enable_pressure_advance" to "1", "pressure_advance" to "0.034"),
+            PressureAdvanceResult(true, 0.0, 0.002, height = 17.0).values(emptyMap(), marlin),
+        )
+        assertEquals("0.045", PressureAdvanceResult(false, 0.0, 0.005, value = 0.045).values(emptyMap(), marlin)?.get("pressure_advance"))
+        // The retraction tower's base is 0.4 mm, and each whole mm above it is a step.
+        assertEquals(mapOf("filament_retraction_length" to "0.8"), RetractionResult(0.0, 0.1, 8.9).values(emptyMap(), marlin))
+        assertNull(MaxFlowrateResult(5.0, 0.5).values(emptyMap(), marlin))
+    }
+
+    @Test
+    fun `a flow patch adds to the ratio for YOLO and scales it for the passes`() {
+        val current = mapOf("filament_flow_ratio" to "0.98")
+        assertEquals("1", FlowRatioResult(linear = true, modifier = 0.02).values(current, marlin)?.get("filament_flow_ratio"))
+        assertEquals("0.931", FlowRatioResult(linear = false, modifier = -5.0).values(current, marlin)?.get("filament_flow_ratio"))
+        assertNull(FlowRatioResult(linear = true, modifier = 0.02).values(emptyMap(), marlin))
+    }
+
+    @Test
+    fun `cornering and input shaping go to the printer's settings`() {
+        assertEquals(mapOf("machine_max_jerk_x" to "8", "machine_max_jerk_y" to "8"), CorneringResult(8.0).values(emptyMap(), marlin))
+        assertEquals(mapOf("machine_max_junction_deviation" to "0.08"), CorneringResult(0.08).values(emptyMap(), junction))
+        assertEquals(
+            mapOf("input_shaping_emit" to "1", "input_shaping_freq_x" to "42", "input_shaping_freq_y" to "42", "input_shaping_type" to "MZV"),
+            ShapingFrequencyResult(42.0, 55.0, "MZV").values(emptyMap(), reprap),
+        )
+        assertEquals("0.12", ShapingDampingResult(0.1, 0.12).values(emptyMap(), klipper)?.get("input_shaping_damp_y"))
+    }
+
+    @Test
+    fun `a result puts the test's settings back and keeps itself as an unsaved change`() = runTest {
+        edits.values["wipe"] = "1"
+        val vm = viewModel()
+        vm.onIntent(CalibrationIntent.Open(CalibrationKind.PRESSURE_ADVANCE))
+        vm.onIntent(CalibrationIntent.Start)
+        vm.events.first()
+        assertEquals("0", edits.values["wipe"])
+        assertEquals(RunningTest("Pressure Advance Test", CalibrationKind.PRESSURE_ADVANCE), vm.state.value.running)
+
+        vm.onIntent(CalibrationIntent.OpenResult())
+        val form = assertIs<PressureAdvanceResult>(vm.state.value.result)
+        assertTrue(form.byHeight)
+        vm.onIntent(CalibrationIntent.UpdateResult(form.copy(height = 20.0)))
+        vm.onIntent(CalibrationIntent.SaveResult)
+
+        assertIs<CalibrationEvent.ResultKept>(vm.events.first())
+        // The test's own change is undone (wipe back to the user's), before the result is worked out.
+        assertEquals(mapOf("layer_height" to "0.16", "wipe" to "1"), engine.applied.single().first.overrides)
+        assertEquals(mapOf("layer_height" to "0.16", "wipe" to "1", "enable_pressure_advance" to "1", "pressure_advance" to "0.04"), edits.values)
+        assertNull(vm.state.value.running)
+        assertNull(vm.state.value.result)
+    }
+
+    @Test
+    fun `putting a test's settings back removes those it added`() = runTest {
+        val vm = viewModel()
+        vm.onIntent(CalibrationIntent.Open(CalibrationKind.RETRACTION))
+        vm.onIntent(CalibrationIntent.Start)
+        vm.events.first()
+        vm.onIntent(CalibrationIntent.PutBack)
+        assertIs<CalibrationEvent.SettingsPutBack>(vm.events.first())
+        assertEquals(mapOf("layer_height" to "0.16"), edits.values)
+        assertNull(vm.state.value.running)
+    }
+
+    @Test
+    fun `a flow result reads the filament's ratio and is kept for that filament`() = runTest {
+        val vm = viewModel()
+        vm.onIntent(CalibrationIntent.Open(CalibrationKind.FLOW_RATIO))
+        vm.onIntent(CalibrationIntent.OpenResult(CalibrationKind.FLOW_RATIO))
+        val form = assertIs<FlowRatioResult>(vm.state.value.result)
+        vm.onIntent(CalibrationIntent.UpdateResult(form.copy(modifier = 0.01, filament = 1)))
+        assertEquals(mapOf("filament_flow_ratio" to "0.98"), vm.state.value.current)
+        vm.onIntent(CalibrationIntent.SaveResult)
+        vm.events.first()
+        assertEquals(1, engine.applied.single().second)
+        assertEquals("0.98,0.99", edits.values["filament_flow_ratio"])
     }
 }

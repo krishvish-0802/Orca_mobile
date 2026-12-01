@@ -74,6 +74,7 @@ fun OrcaNavHost() {
             CalibrationRoute(
                 onBack = { navController.popBackStack() },
                 onOpenPlate = { path -> navController.navigate(Routes.prepare(path)) },
+                onSavePresets = { navController.navigate(Routes.SAVE_PRESETS) },
             )
         }
         composable(Routes.PRINTERS) {

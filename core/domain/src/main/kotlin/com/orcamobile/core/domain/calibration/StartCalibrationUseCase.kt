@@ -23,6 +23,7 @@ class StartCalibrationUseCase @Inject constructor(
     private val picker: PresetPicker,
     private val printSettings: PrintSettingsRepository,
     private val opened: OpenedProjects,
+    private val runs: CalibrationRuns,
 ) {
     /** The chosen presets, or a failure saying a printer is needed. */
     suspend fun selection(): Result<PresetSelection> {
@@ -36,8 +37,10 @@ class StartCalibrationUseCase @Inject constructor(
     }
 
     suspend operator fun invoke(request: CalibrationRequest): Result<StartedCalibration> = selection().mapCatching { selection ->
-        val setup = engine.create(request, PlateConfig(selection, printSettings.editsFor(selection))).getOrThrow()
+        val edits = printSettings.editsFor(selection)
+        val setup = engine.create(request, PlateConfig(selection, edits)).getOrThrow()
         for ((key, value) in setup.settings) printSettings.set(selection, key, value)
+        runs.start(CalibrationRun(request, setup.name, selection, setup.settings.keys.associateWith { edits[it] }))
         StartedCalibration(opened.offer(setup.project), setup.name, setup.notes)
     }
 }

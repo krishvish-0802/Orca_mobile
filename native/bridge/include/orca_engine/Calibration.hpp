@@ -96,6 +96,19 @@ struct CalibrationPrinter {
     int temperature_end = 190;
 };
 
+// The values of [keys] for filament [filament] (a vector's value at that filament, or
+// its first for a printer setting), serialized; a key the config lacks is left out.
+std::map<std::string, std::string> calibration_values(const std::optional<PresetSelection>& presets,
+                                                      const std::map<std::string, std::string>& overrides, int filament,
+                                                      const std::vector<std::string>& keys, PresetCatalog* catalog);
+
+// A calibration result: each of [values] (one value, as typed) set as the desktop's
+// set_config_values sets it (a filament setting for [filament] only, every value of
+// another vector), returned as the changes to store.
+std::map<std::string, std::string> calibration_apply(const std::optional<PresetSelection>& presets,
+                                                     const std::map<std::string, std::string>& overrides, int filament,
+                                                     const std::map<std::string, std::string>& values, PresetCatalog* catalog);
+
 CalibrationPrinter calibration_printer(const std::optional<PresetSelection>& presets, const std::map<std::string, std::string>& overrides,
                                        int filament, PresetCatalog* catalog);
 

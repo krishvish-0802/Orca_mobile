@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,6 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +37,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,8 +53,10 @@ import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
+import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.model.CalibrationPrinter
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** The desktop's Calibration guide (its Calibration menu links the same page). */
@@ -61,10 +70,15 @@ private val ADVANCED = CalibrationKind.entries.drop(5)
 fun CalibrationRoute(
     onBack: () -> Unit,
     onOpenPlate: (path: String) -> Unit,
+    onSavePresets: () -> Unit = {},
     viewModel: CalibrationViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val kept = stringResource(R.string.calibration_result_kept)
+    val savePreset = stringResource(R.string.calibration_result_save_preset)
+    val putBack = stringResource(R.string.calibration_put_back_done)
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -72,17 +86,28 @@ fun CalibrationRoute(
                     if (event.notes.isNotEmpty()) Toast.makeText(context, event.notes.joinToString("\n"), Toast.LENGTH_LONG).show()
                     onOpenPlate(event.path)
                 }
+                CalibrationEvent.ResultKept -> launch {
+                    val answer = snackbar.showSnackbar(kept, actionLabel = savePreset, duration = SnackbarDuration.Long)
+                    if (answer == SnackbarResult.ActionPerformed) onSavePresets()
+                }
+                CalibrationEvent.SettingsPutBack -> launch { snackbar.showSnackbar(putBack) }
             }
         }
     }
-    CalibrationScreen(state, viewModel::onIntent, onBack)
+    CalibrationScreen(state, viewModel::onIntent, onBack, snackbar)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalibrationScreen(state: CalibrationUiState, onIntent: (CalibrationIntent) -> Unit, onBack: () -> Unit) {
+fun CalibrationScreen(
+    state: CalibrationUiState,
+    onIntent: (CalibrationIntent) -> Unit,
+    onBack: () -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+) {
     val uri = LocalUriHandler.current
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.calibration_title)) },
@@ -110,6 +135,7 @@ fun CalibrationScreen(state: CalibrationUiState, onIntent: (CalibrationIntent) -
             state.printerName?.let {
                 Text(stringResource(R.string.calibration_printing_with, it), style = MaterialTheme.typography.labelLarge)
             }
+            state.running?.let { RunningCard(it, onIntent) }
             when {
                 state.loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 state.unavailable != null -> {
@@ -133,6 +159,15 @@ fun CalibrationScreen(state: CalibrationUiState, onIntent: (CalibrationIntent) -
     }
     val form = state.form
     val printer = state.printer
+    val result = state.result
+    if (result != null && printer != null) {
+        ModalBottomSheet(
+            onDismissRequest = { onIntent(CalibrationIntent.CloseResult) },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ResultSheet(state, result, printer, onIntent)
+        }
+    }
     if (form != null && printer != null) {
         ModalBottomSheet(
             onDismissRequest = { onIntent(CalibrationIntent.Close) },
@@ -209,6 +244,118 @@ private fun FormSheet(state: CalibrationUiState, form: CalibrationForm, printer:
             onClick = { onIntent(CalibrationIntent.Start) },
             enabled = !state.starting,
             modifier = Modifier.fillMaxWidth(),
+        )
+        if (form.kind != CalibrationKind.VFA) {
+            TextButton(onClick = { onIntent(CalibrationIntent.OpenResult(form.kind)) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.calibration_printed_already))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningCard(running: RunningTest, onIntent: (CalibrationIntent) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.calibration_running, running.name), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.calibration_running_hint), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (running.kind != CalibrationKind.VFA) {
+                    TonalPillButton(stringResource(R.string.calibration_save_result), onClick = { onIntent(CalibrationIntent.OpenResult()) })
+                }
+                TextButton(onClick = { onIntent(CalibrationIntent.PutBack) }) { Text(stringResource(R.string.calibration_put_back)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultSheet(state: CalibrationUiState, result: ResultForm, printer: CalibrationPrinter, onIntent: (CalibrationIntent) -> Unit) {
+    val update: (ResultForm) -> Unit = { onIntent(CalibrationIntent.UpdateResult(it)) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.calibration_result_title, stringResource(result.kind.title)), style = MaterialTheme.typography.titleLarge)
+        when (result) {
+            is TemperatureResult -> NumberField(
+                result.temperature, { update(result.copy(temperature = it)) }, stringResource(R.string.calibration_result_best_temperature),
+                Modifier.fillMaxWidth(), stringResource(R.string.calibration_unit_celsius), 0,
+            )
+            is MaxFlowrateResult -> HeightField(result.height, R.string.calibration_result_height_flowrate_hint, result.step, result.start) {
+                update(result.copy(height = it))
+            }
+            is PressureAdvanceResult -> if (result.byHeight) {
+                HeightField(result.height, R.string.calibration_result_height_pa_hint, result.step, result.start) { update(result.copy(height = it)) }
+            } else {
+                NumberField(result.value, { update(result.copy(value = it)) }, stringResource(R.string.calibration_result_value), Modifier.fillMaxWidth(), decimals = 4)
+            }
+            is FlowRatioResult -> {
+                NumberField(
+                    result.modifier, { update(result.copy(modifier = it)) }, stringResource(R.string.calibration_result_modifier),
+                    Modifier.fillMaxWidth(), decimals = if (result.linear) 3 else 0,
+                )
+                Hint(if (result.linear) R.string.calibration_result_modifier_yolo_hint else R.string.calibration_result_modifier_pass_hint)
+            }
+            is RetractionResult -> HeightField(result.height, R.string.calibration_result_height_retraction_hint, result.step, result.start) {
+                update(result.copy(height = it))
+            }
+            is CorneringResult -> NumberField(
+                result.value, { update(result.copy(value = it)) }, stringResource(R.string.calibration_result_cornering), Modifier.fillMaxWidth(),
+                stringResource(if (printer.junctionDeviation) R.string.calibration_unit_mm else R.string.calibration_unit_speed), 3,
+            )
+            is ShapingFrequencyResult -> AxisFields(result.x, result.y, printer, R.string.calibration_result_frequency, 0, stringResource(R.string.calibration_unit_hz)) { x, y ->
+                update(result.copy(x = x, y = y))
+            }
+            is ShapingDampingResult -> AxisFields(result.x, result.y, printer, R.string.calibration_result_damping, 3, null) { x, y ->
+                update(result.copy(x = x, y = y))
+            }
+        }
+        val lines = result.lines(state.current, printer)
+        if (lines.isNotEmpty()) {
+            Text(stringResource(R.string.calibration_result_becomes), style = MaterialTheme.typography.labelLarge)
+            lines.forEach { line ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(line.label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(line.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        PrimaryPillButton(
+            text = stringResource(R.string.calibration_result_keep),
+            onClick = { onIntent(CalibrationIntent.SaveResult) },
+            enabled = !state.saving && result.values(state.current, printer) != null,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun HeightField(height: Double, hint: Int, step: Double, start: Double, onChange: (Double) -> Unit) {
+    NumberField(height, onChange, stringResource(R.string.calibration_result_height), Modifier.fillMaxWidth(), stringResource(R.string.calibration_unit_mm), 1)
+    Text(
+        stringResource(hint, number(step, 4), number(start, 4)),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** One value per axis, or one for both where the firmware shapes them as one. */
+@Composable
+private fun AxisFields(x: Double, y: Double, printer: CalibrationPrinter, label: Int, decimals: Int, unit: String?, onChange: (Double, Double) -> Unit) {
+    if (printer.oneFrequencyRange) {
+        NumberField(x, { onChange(it, it) }, stringResource(label), Modifier.fillMaxWidth(), unit, decimals)
+    } else {
+        TwoFields(
+            { NumberField(x, { onChange(it, y) }, "${stringResource(label)} X", it, unit, decimals) },
+            { NumberField(y, { onChange(x, it) }, "${stringResource(label)} Y", it, unit, decimals) },
         )
     }
 }

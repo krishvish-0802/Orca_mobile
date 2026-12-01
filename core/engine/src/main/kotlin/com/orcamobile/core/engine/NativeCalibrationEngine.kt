@@ -23,10 +23,35 @@ class NativeCalibrationEngine @Inject constructor(
     override suspend fun printer(config: PlateConfig, filament: Int): Result<CalibrationPrinter> = withContext(dispatchers.io) {
         runCatching {
             ready()
-            val keys = config.overrides.keys.toTypedArray()
-            val values = keys.map { config.overrides.getValue(it) }.toTypedArray()
+            val (keys, values) = overrides(config)
             EngineJson.calibrationPrinter(NativeEngine.nativeCalibrationPrinter(EngineJson.encode(config.presets), keys, values, filament)).getOrThrow()
         }
+    }
+
+    override suspend fun values(config: PlateConfig, filament: Int, keys: List<String>): Result<Map<String, String>> = withContext(dispatchers.io) {
+        runCatching {
+            ready()
+            val (names, values) = overrides(config)
+            EngineJson.stringMap(
+                NativeEngine.nativeCalibrationValues(EngineJson.encode(config.presets), names, values, filament, keys.toTypedArray()),
+            ).getOrThrow()
+        }
+    }
+
+    override suspend fun apply(config: PlateConfig, filament: Int, values: Map<String, String>): Result<Map<String, String>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                ready()
+                val (names, current) = overrides(config)
+                EngineJson.calibrationChanges(
+                    NativeEngine.nativeCalibrationApply(EngineJson.encode(config.presets), names, current, filament, EngineJson.encodeStringMap(values)),
+                ).getOrThrow()
+            }
+        }
+
+    private fun overrides(config: PlateConfig): Pair<Array<String>, Array<String>> {
+        val keys = config.overrides.keys.toTypedArray()
+        return keys to keys.map { config.overrides.getValue(it) }.toTypedArray()
     }
 
     private fun ready() {
@@ -38,8 +63,7 @@ class NativeCalibrationEngine @Inject constructor(
     override suspend fun create(request: CalibrationRequest, config: PlateConfig): Result<CalibrationSetup> = withContext(dispatchers.io) {
         runCatching {
             ready()
-            val keys = config.overrides.keys.toTypedArray()
-            val values = keys.map { config.overrides.getValue(it) }.toTypedArray()
+            val (keys, values) = overrides(config)
             val payload = NativeEngine.nativeCalibrationCreate(EngineJson.encodeCalibration(request), EngineJson.encode(config.presets), keys, values)
             val loaded = EngineJson.calibration(payload).getOrThrow()
             val id = registry.register(loaded.project.handle)

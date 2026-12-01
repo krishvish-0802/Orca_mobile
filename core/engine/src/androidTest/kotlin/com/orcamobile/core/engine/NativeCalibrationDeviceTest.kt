@@ -153,6 +153,34 @@ class NativeCalibrationDeviceTest {
         assertEquals("Cornering test", loaded.name)
     }
 
+    @Test
+    fun aResultIsSetForItsFilamentOnly() {
+        val one = selection()
+        val two = EngineJson.encode(one.copy(filaments = one.filaments + one.filaments))
+        val ratio = EngineJson.stringMap(
+            NativeEngine.nativeCalibrationValues(two, emptyArray(), emptyArray(), 1, arrayOf("filament_flow_ratio", "nozzle_diameter", "no_such_key")),
+        ).getOrThrow()
+        assertEquals(setOf("filament_flow_ratio", "nozzle_diameter"), ratio.keys)
+        assertTrue(ratio.getValue("filament_flow_ratio").toDouble() > 0)
+
+        val changes = EngineJson.calibrationChanges(
+            NativeEngine.nativeCalibrationApply(
+                two, emptyArray(), emptyArray(), 1,
+                EngineJson.encodeStringMap(mapOf("pressure_advance" to "0.042", "machine_max_jerk_x" to "8")),
+            ),
+        ).getOrThrow()
+        // The second filament's value only; a printer vector's every value (normal and silent modes).
+        val advances = changes.getValue("pressure_advance").split(',')
+        assertEquals(2, advances.size)
+        assertEquals("0.042", advances[1])
+        assertTrue(changes.getValue("machine_max_jerk_x").split(',').all { it == "8" })
+
+        val refused = EngineJson.calibrationChanges(
+            NativeEngine.nativeCalibrationApply(two, emptyArray(), emptyArray(), 0, EngineJson.encodeStringMap(mapOf("pressure_advance" to "fast"))),
+        )
+        assertTrue(refused.isFailure)
+    }
+
     private object Quiet : NativeProgressListener {
         override fun onProgress(percent: Int, message: String) = Unit
     }

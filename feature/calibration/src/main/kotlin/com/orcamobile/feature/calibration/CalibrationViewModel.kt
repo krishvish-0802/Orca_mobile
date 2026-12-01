@@ -2,6 +2,8 @@ package com.orcamobile.feature.calibration
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orcamobile.core.domain.calibration.CalibrationRuns
+import com.orcamobile.core.domain.calibration.FinishCalibrationUseCase
 import com.orcamobile.core.domain.calibration.StartCalibrationUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +24,8 @@ import javax.inject.Inject
 @HiltViewModel
 class CalibrationViewModel @Inject constructor(
     private val startCalibration: StartCalibrationUseCase,
+    private val finishCalibration: FinishCalibrationUseCase,
+    private val runs: CalibrationRuns,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CalibrationUiState())
@@ -32,6 +36,11 @@ class CalibrationViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch {
+            runs.current.collect { run ->
+                _state.update { it.copy(running = run?.let { r -> RunningTest(r.name, ResultForm.kindOf(r.request.test)) }) }
+            }
+        }
     }
 
     fun onIntent(intent: CalibrationIntent) {
@@ -41,6 +50,11 @@ class CalibrationViewModel @Inject constructor(
             CalibrationIntent.Close -> _state.update { it.copy(form = null, problem = null, error = null) }
             CalibrationIntent.Start -> start()
             CalibrationIntent.Retry -> load()
+            is CalibrationIntent.OpenResult -> openResult(intent.kind)
+            is CalibrationIntent.UpdateResult -> updateResult(intent.form)
+            CalibrationIntent.CloseResult -> _state.update { it.copy(result = null, error = null) }
+            CalibrationIntent.SaveResult -> saveResult()
+            CalibrationIntent.PutBack -> putBack()
         }
     }
 
@@ -84,6 +98,62 @@ class CalibrationViewModel @Inject constructor(
                     state.copy(printer = printer, form = refreshed)
                 }
             }
+        }
+    }
+
+    private fun openResult(kind: CalibrationKind?) {
+        val printer = _state.value.printer ?: return
+        val run = runs.current.value
+        val form = when {
+            kind == null -> run?.let { ResultForm.of(it.request) }
+            run != null && ResultForm.kindOf(run.request.test) == kind -> ResultForm.of(run.request)
+            else -> ResultForm.defaults(kind, printer, _state.value.form?.filament ?: 0)
+        } ?: return
+        _state.update { it.copy(form = null, problem = null, result = form, current = emptyMap(), error = null) }
+        readCurrent(form)
+    }
+
+    private fun updateResult(form: ResultForm) {
+        val previous = _state.value.result
+        _state.update { it.copy(result = form, error = null) }
+        if (previous?.filament != form.filament) readCurrent(form)
+    }
+
+    /** The values the result is worked out from, without the test's settings. */
+    private fun readCurrent(form: ResultForm) {
+        if (form.reads.isEmpty()) return
+        viewModelScope.launch {
+            finishCalibration.values(form.filament, form.reads).fold(
+                { values -> _state.update { if (it.result?.filament == form.filament) it.copy(current = values) else it } },
+                { e -> _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) } },
+            )
+        }
+    }
+
+    private fun saveResult() {
+        val state = _state.value
+        val form = state.result ?: return
+        val printer = state.printer ?: return
+        if (state.saving) return
+        val values = form.values(state.current, printer) ?: return
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            finishCalibration.save(values, form.filament).fold(
+                {
+                    _state.update { it.copy(saving = false, result = null) }
+                    _events.send(CalibrationEvent.ResultKept)
+                },
+                { e -> _state.update { it.copy(saving = false, error = e.message ?: e.javaClass.simpleName) } },
+            )
+        }
+    }
+
+    private fun putBack() {
+        viewModelScope.launch {
+            finishCalibration.restore().fold(
+                { _events.send(CalibrationEvent.SettingsPutBack) },
+                { e -> _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) } },
+            )
         }
     }
 

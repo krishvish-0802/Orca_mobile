@@ -44,6 +44,12 @@ internal object NativeEngine {
      * A calibration test as a new project: `{"handle","objects","settings":{..},"name","notes":[..]}`
      * or `{"error"}`. [request] is the test's parameters; the settings are [presets] with [keys] = [values].
      */
+    /** [wanted]'s values for [filament]: `{key: value}` or `{"error"}`. */
+    @JvmStatic external fun nativeCalibrationValues(presets: String, keys: Array<String>, values: Array<String>, filament: Int, wanted: Array<String>): String
+
+    /** A result `{key: value}` set for [filament]: `{"changes": {key: value}}` or `{"error"}`. */
+    @JvmStatic external fun nativeCalibrationApply(presets: String, keys: Array<String>, values: Array<String>, filament: Int, result: String): String
+
     /** What the calibration forms need of the printer, or `{"error"}`. */
     @JvmStatic external fun nativeCalibrationPrinter(presets: String, keys: Array<String>, values: Array<String>, filament: Int): String
 

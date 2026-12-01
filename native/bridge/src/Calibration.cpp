@@ -72,6 +72,47 @@ public:
     void set_all_ints(const std::string& key, int value) { set_values<int>(key, value); }
     void set_all_bools(const std::string& key, bool value) { set_values<unsigned char>(key, value ? 1 : 0); }
 
+    // [key] set from one value as typed: a scalar as is, a vector's every value (the
+    // filament's, for a filament setting). False when the text isn't a value of it.
+    bool set_value(const std::string& key, const std::string& text)
+    {
+        const ConfigOptionDef* def = config.def()->get(key);
+        ConfigOption* current = config.option(key);
+        if (def == nullptr || current == nullptr)
+            return false;
+        std::unique_ptr<ConfigOption> parsed(def->create_empty_option());
+        if (!parsed->deserialize(text, false))
+            return false;
+        auto* vector = dynamic_cast<ConfigOptionVectorBase*>(current);
+        if (vector == nullptr) {
+            current->set(parsed.get());
+            return true;
+        }
+        if (dynamic_cast<ConfigOptionVectorBase*>(parsed.get())->size() == 0)
+            return false;
+        const bool one = filament_keys.count(key) != 0 && vector->size() > 1;
+        for (std::size_t i = 0; i < vector->size(); ++i)
+            if (!one || i == std::size_t(filament))
+                vector->set_at(parsed.get(), i, 0);
+        return true;
+    }
+
+    // [key]'s value for the filament (a printer setting's first), serialized.
+    std::optional<std::string> value_of(const std::string& key) const
+    {
+        const ConfigOption* option = config.option(key);
+        if (option == nullptr)
+            return std::nullopt;
+        const auto* vector = dynamic_cast<const ConfigOptionVectorBase*>(option);
+        if (vector == nullptr)
+            return option->serialize();
+        if (vector->size() == 0)
+            return std::string();
+        const std::size_t index = filament_keys.count(key) != 0 ? std::min(std::size_t(filament), vector->size() - 1) : 0;
+        const std::vector<std::string> values = vector->vserialize();
+        return index < values.size() ? values[index] : std::string();
+    }
+
     // A float vector's [index] value, nullable or not; [fallback] when it has none.
     double float_at(const std::string& key, std::size_t index = 0, double fallback = 0.0) const
     {
@@ -780,6 +821,30 @@ void cornering(Settings& s, const Calib_Params& params, Built& out)
 }
 
 } // namespace
+
+std::map<std::string, std::string> calibration_values(const std::optional<PresetSelection>& presets,
+                                                      const std::map<std::string, std::string>& overrides, int filament,
+                                                      const std::vector<std::string>& keys, PresetCatalog* catalog)
+{
+    const Settings s(ConfigBuilder::resolve(presets, overrides, catalog, false), filament);
+    std::map<std::string, std::string> out;
+    for (const std::string& key : keys)
+        if (auto value = s.value_of(key))
+            out[key] = *value;
+    return out;
+}
+
+std::map<std::string, std::string> calibration_apply(const std::optional<PresetSelection>& presets,
+                                                     const std::map<std::string, std::string>& overrides, int filament,
+                                                     const std::map<std::string, std::string>& values, PresetCatalog* catalog)
+{
+    const DynamicPrintConfig before = ConfigBuilder::resolve(presets, overrides, catalog, false);
+    Settings s(before, filament);
+    for (const auto& [key, text] : values)
+        if (!s.set_value(key, text))
+            throw std::invalid_argument("Not a value of " + key + ": " + text);
+    return changes(before, s.config);
+}
 
 CalibrationPrinter calibration_printer(const std::optional<PresetSelection>& presets, const std::map<std::string, std::string>& overrides,
                                        int filament, PresetCatalog* catalog)

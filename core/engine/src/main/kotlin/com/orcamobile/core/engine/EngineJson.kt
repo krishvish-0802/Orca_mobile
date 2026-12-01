@@ -38,6 +38,8 @@ import com.orcamobile.core.model.VolumeInfo
 import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.model.WipeTower
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -139,6 +141,16 @@ internal object EngineJson {
             CalibrationPrinter(it.gcodeFlavor, it.junctionDeviation, it.oneFrequencyRange, it.shaperTypes, it.temperatureStart, it.temperatureEnd)
         }
     }
+
+    fun stringMap(payload: String): Result<Map<String, String>> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(MapSerializer(String.serializer(), String.serializer()), element)
+    }
+
+    fun calibrationChanges(payload: String): Result<Map<String, String>> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(ChangesDto.serializer(), element).changes
+    }
+
+    fun encodeStringMap(values: Map<String, String>): String = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), values)
 
     /** The request as native_calibration_create reads it. */
     fun encodeCalibration(request: CalibrationRequest): String = json.encodeToString(
@@ -466,6 +478,9 @@ internal object EngineJson {
         val name: String = "",
         val notes: List<String> = emptyList(),
     )
+
+    @Serializable
+    private data class ChangesDto(val changes: Map<String, String> = emptyMap())
 
     @Serializable
     private data class CalibrationPrinterDto(

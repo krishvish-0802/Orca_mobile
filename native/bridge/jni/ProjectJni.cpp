@@ -253,7 +253,49 @@ jstring native_calibration_printer(JNIEnv* env, jclass, jstring presets, jobject
     }
 }
 
+// `wanted`'s values for filament `filament` with `presets` and `keys` = `values`:
+// {key: value} or {"error"}.
+jstring native_calibration_values(JNIEnv* env, jclass, jstring presets, jobjectArray keys, jobjectArray values, jint filament, jobjectArray wanted)
+{
+    try {
+        const auto selection = json::preset_selection_from_json(to_std_string(env, presets));
+        const auto overrides = to_string_map(env, keys, values);
+        std::vector<std::string> names;
+        const jsize count = env->GetArrayLength(wanted);
+        for (jsize i = 0; i < count; ++i) {
+            auto* name = static_cast<jstring>(env->GetObjectArrayElement(wanted, i));
+            names.push_back(to_std_string(env, name));
+            env->DeleteLocalRef(name);
+        }
+        std::map<std::string, std::string> result;
+        run_on_engine_thread([&] { result = orca::engine::calibration_values(selection, overrides, filament, names, catalog()); });
+        return to_jstring(env, nlohmann::json(result).dump());
+    } catch (const std::exception& e) {
+        return to_jstring(env, json::error_json(e.what()));
+    }
+}
+
+// A calibration result, `result` = {key: value as typed}, set for filament `filament`
+// over `presets` with `keys` = `values`: {"changes": {key: value}} or {"error"}.
+jstring native_calibration_apply(JNIEnv* env, jclass, jstring presets, jobjectArray keys, jobjectArray values, jint filament, jstring result)
+{
+    try {
+        const auto selection = json::preset_selection_from_json(to_std_string(env, presets));
+        const auto overrides = to_string_map(env, keys, values);
+        const auto typed = nlohmann::json::parse(to_std_string(env, result)).get<std::map<std::string, std::string>>();
+        std::map<std::string, std::string> changes;
+        run_on_engine_thread([&] { changes = orca::engine::calibration_apply(selection, overrides, filament, typed, catalog()); });
+        return to_jstring(env, nlohmann::json{{"changes", changes}}.dump());
+    } catch (const std::exception& e) {
+        return to_jstring(env, json::error_json(e.what()));
+    }
+}
+
 const JNINativeMethod kMethods[] = {
+    {"nativeCalibrationValues", "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;I[Ljava/lang/String;)Ljava/lang/String;",
+     reinterpret_cast<void*>(native_calibration_values)},
+    {"nativeCalibrationApply", "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;ILjava/lang/String;)Ljava/lang/String;",
+     reinterpret_cast<void*>(native_calibration_apply)},
     {"nativeCalibrationPrinter", "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;I)Ljava/lang/String;",
      reinterpret_cast<void*>(native_calibration_printer)},
     {"nativeCalibrationCreate", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;",

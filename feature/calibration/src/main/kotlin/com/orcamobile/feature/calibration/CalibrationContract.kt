@@ -18,7 +18,16 @@ data class CalibrationUiState(
     val problem: FormProblem? = null,
     val starting: Boolean = false,
     val error: String? = null,
+    /** The test started and not finished: its settings are still unsaved changes. */
+    val running: RunningTest? = null,
+    /** The result being entered, with the current values it's worked out from. */
+    val result: ResultForm? = null,
+    val current: Map<String, String> = emptyMap(),
+    val saving: Boolean = false,
 )
+
+/** A test in progress, as the screen names it. */
+data class RunningTest(val name: String, val kind: CalibrationKind)
 
 sealed interface CalibrationIntent {
     data class Open(val kind: CalibrationKind) : CalibrationIntent
@@ -32,9 +41,27 @@ sealed interface CalibrationIntent {
     data object Start : CalibrationIntent
 
     data object Retry : CalibrationIntent
+
+    /** Enter the result of the running test, or of [kind] printed earlier. */
+    data class OpenResult(val kind: CalibrationKind? = null) : CalibrationIntent
+
+    data class UpdateResult(val form: ResultForm) : CalibrationIntent
+
+    data object CloseResult : CalibrationIntent
+
+    /** Puts the test's settings back and keeps the result as unsaved changes. */
+    data object SaveResult : CalibrationIntent
+
+    /** Puts the running test's settings back, keeping no result. */
+    data object PutBack : CalibrationIntent
 }
 
 sealed interface CalibrationEvent {
     /** The test is built: open the plate at [path]; [notes] are the defaults the engine chose. */
     data class OpenPlate(val path: String, val notes: List<String>) : CalibrationEvent
+
+    /** The result is an unsaved change: offer saving it to the preset. */
+    data object ResultKept : CalibrationEvent
+
+    data object SettingsPutBack : CalibrationEvent
 }
