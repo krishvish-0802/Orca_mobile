@@ -406,7 +406,8 @@ class PrepareViewModelTest {
     @Test
     fun `a calibration test opens as it was built, not loaded from a file or moved`() {
         val built = project.copy(id = ProjectId("calibration"), sourcePath = "Pressure Advance Test")
-        val projects = FakeProjects(Result.failure(IllegalStateException("Not a file")))
+        // Loading a file would show the benchy, centred.
+        val projects = FakeProjects(Result.success(project))
         val vm = viewModel(projects, FakeSettings(selection), path = opened.offer(built))
 
         assertEquals(built, vm.state.value.project)
