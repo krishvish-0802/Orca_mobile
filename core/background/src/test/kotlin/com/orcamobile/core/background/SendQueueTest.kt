@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
@@ -76,6 +77,8 @@ class SendQueueTest {
         assertEquals(SendStatus.Cancelled, done.first { it.id == skipped }.status)
         assertEquals(SendStatus.Failed("Disk full"), done.first { it.id == bad }.status)
         assertIs<SendStatus.Sent>(done.first { it.id == printed }.status)
+        // The printer is watched just after its send is marked sent.
+        withTimeout(5_000) { while (watched.isEmpty()) delay(10) }
         assertEquals(listOf("p"), watched)
 
         queue.clearFinished()
