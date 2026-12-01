@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <clocale>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -81,6 +82,21 @@ public:
         ConfigOption* current = config.option(key);
         if (def == nullptr || current == nullptr)
             return false;
+        // libslic3r's number parsing lets text that isn't one through.
+        switch (def->type) {
+        case coFloat: case coFloats: case coInt: case coInts: case coPercent: case coPercents:
+        case coFloatOrPercent: case coFloatsOrPercents: {
+            std::string number = text;
+            if (!number.empty() && number.back() == '%')
+                number.pop_back();
+            char* end = nullptr;
+            std::strtod(number.c_str(), &end);
+            if (number.empty() || end != number.c_str() + number.size())
+                return false;
+            break;
+        }
+        default: break;
+        }
         std::unique_ptr<ConfigOption> parsed(def->create_empty_option());
         if (!parsed->deserialize(text, false))
             return false;
