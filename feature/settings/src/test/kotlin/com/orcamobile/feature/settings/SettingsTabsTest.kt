@@ -4,8 +4,8 @@ import com.orcamobile.core.model.ConfigOption
 import com.orcamobile.core.model.OptionType
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PresetOptionKeys
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 class SettingsTabsTest {
 
@@ -43,5 +43,31 @@ class SettingsTabsTest {
         assertEquals(listOf("ironing_expansion"), process.last().groups.single().keys)
         assertEquals(listOf("filament_flush_temp"), complete.of(PresetKind.FILAMENT).single().groups.single().keys)
         assertEquals(listOf("Basic information"), complete.of(PresetKind.PRINTER).map { it.title })
+    }
+
+    @Test
+    fun `options sharing a desktop line keep its label, and show under it together`() {
+        val tabs = SettingsTabs.parse(
+            """{"source":"x","tabs":{"filament":[{"page":"Filament","groups":[{"group":"Bed temperature",
+                "options":["cool_plate_temp_initial_layer","cool_plate_temp","eng_plate_temp_initial_layer","eng_plate_temp","filament_density"],
+                "lines":{"cool_plate_temp_initial_layer":"Cool Plate","cool_plate_temp":"Cool Plate","eng_plate_temp_initial_layer":"Engineering Plate","eng_plate_temp":"Engineering Plate"}}]}]}}""",
+        )
+        val group = tabs.of(PresetKind.FILAMENT).single().groups.single()
+        assertEquals("Cool Plate", group.lines["cool_plate_temp"])
+        val rows = group.keys.map { SettingRow(option(it), "1", "1", line = group.lines[it]) }
+        assertEquals(listOf(listOf("Cool Plate", "Cool Plate"), listOf("Engineering Plate", "Engineering Plate"), listOf(null)), rows.chunkedByLine().map { chunk -> chunk.map { it.line } })
+    }
+
+    @Test
+    fun `the bundled layout names every plate's temperatures, and no page twice`() {
+        val text = javaClass.classLoader!!.getResource("settings_layout.json")?.readText()
+            ?: java.io.File("src/main/assets/settings_layout.json").readText()
+        val tabs = SettingsTabs.parse(text)
+        val bed = tabs.of(PresetKind.FILAMENT).flatMap { it.groups }.single { it.title == "Bed temperature" }
+        assertEquals(bed.keys.toSet(), bed.lines.keys)
+        for (kind in PresetKind.entries) {
+            val titles = tabs.of(kind).map { it.title } + SettingsViewModel.OTHER_PAGE
+            assertEquals(titles.size, titles.map { it.lowercase().removeSuffix("s") }.toSet().size, "$kind: $titles")
+        }
     }
 }

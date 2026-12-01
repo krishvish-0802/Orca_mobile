@@ -12,8 +12,11 @@ import javax.inject.Inject
 /** A page of a settings tab, as the desktop app's Process, Filament and Printer tabs have them. */
 data class SettingsPage(val title: String, val groups: List<SettingsGroup>)
 
-/** A titled group of options on a page. */
-data class SettingsGroup(val title: String, val keys: List<String>)
+/**
+ * A titled group of options on a page. Options that share a labelled line on the
+ * desktop (a plate's first-layer and other-layers temperatures) map to that line's label in [lines].
+ */
+data class SettingsGroup(val title: String, val keys: List<String>, val lines: Map<String, String> = emptyMap())
 
 /** The pages of each tab. */
 data class SettingsTabs(val pages: Map<PresetKind, List<SettingsPage>>) {
@@ -22,7 +25,7 @@ data class SettingsTabs(val pages: Map<PresetKind, List<SettingsPage>>) {
     val keys: List<String> get() = pages.values.flatten().flatMap { page -> page.groups.flatMap { it.keys } }.distinct()
 
     /**
-     * Adds, on a last "Other" page of each tab, the options the preset kind holds
+     * Adds, on a last page of each tab ([otherTitle]), the options the preset kind holds
      * that the desktop layout does not place, so every option the engine
      * accepts can be changed. Internal bookkeeping fields and options the engine
      * does not describe are left out.
@@ -58,7 +61,7 @@ data class SettingsTabs(val pages: Map<PresetKind, List<SettingsPage>>) {
         /** Parses the layout tools/extract_tab_layout.py writes from upstream's Tab.cpp. */
         fun parse(text: String): SettingsTabs {
             val dto = json.decodeFromString(LayoutDto.serializer(), text)
-            fun pages(list: List<PageDto>) = list.map { page -> SettingsPage(page.page, page.groups.map { SettingsGroup(it.group, it.options) }) }
+            fun pages(list: List<PageDto>) = list.map { page -> SettingsPage(page.page, page.groups.map { SettingsGroup(it.group, it.options, it.lines) }) }
             return SettingsTabs(
                 mapOf(
                     PresetKind.PROCESS to pages(dto.tabs.process),
@@ -98,4 +101,4 @@ private data class TabsDto(
 private data class PageDto(val page: String, val groups: List<GroupDto>)
 
 @Serializable
-private data class GroupDto(val group: String, val options: List<String>)
+private data class GroupDto(val group: String, val options: List<String>, val lines: Map<String, String> = emptyMap())

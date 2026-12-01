@@ -78,6 +78,8 @@ data class SettingRow(
     val label: String? = null,
     /** Which value of a per-filament setting is shown and edited (the filament slot). */
     val slot: Int = 0,
+    /** The labelled line the desktop puts it on with others ("Cool Plate"), when it shares one. */
+    val line: String? = null,
 ) {
     val changed: Boolean
         get() = if (option.type.isVector) {

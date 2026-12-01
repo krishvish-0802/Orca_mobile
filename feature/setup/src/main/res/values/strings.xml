@@ -17,7 +17,7 @@
     <string name="setup_filaments_all">All</string>
     <string name="setup_filaments_none">None</string>
     <string name="setup_connection_title">Sending prints</string>
-    <string name="setup_connection_body">To send prints straight to the printer over your Wi-Fi, give its address. The phone and the printer need to be on the same network.</string>
+    <string name="setup_connection_body">To send prints straight to the printer over your Wi-Fi, give its address. The phone and the printer need to be on the same network. Other kinds of printer connection (PrusaLink, Duet, UltiMaker, Repetier, Flashforge) can be added later on the Printers screen.</string>
     <string name="setup_connection_address">Printer address</string>
     <string name="setup_connection_api_key">API key (if it asks for one)</string>
     <string name="setup_connection_test">Test</string>

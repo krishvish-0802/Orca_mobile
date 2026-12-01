@@ -10,14 +10,18 @@ import com.orcamobile.core.domain.presets.PresetPicker
 import com.orcamobile.core.domain.presets.PresetSwitcher
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.preview.GCodePreviewRepository
+import com.orcamobile.core.domain.printer.FilamentMatching
+import com.orcamobile.core.domain.printer.PlateFilament
+import com.orcamobile.core.domain.printer.PrintHostClientFactory
+import com.orcamobile.core.domain.printer.PrinterRepository
+import com.orcamobile.core.domain.printer.PrinterSessions
+import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.project.ProjectDocuments
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
 import com.orcamobile.core.domain.settings.PrintSettingsRepository
 import com.orcamobile.core.domain.usecase.PlateToolsUseCase
-import com.orcamobile.core.domain.usecase.SendGcodeUseCase
 import com.orcamobile.core.domain.usecase.SliceProjectUseCase
-import com.orcamobile.core.domain.usecase.TestPrintHostUseCase
 import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.HistoryAction
 import com.orcamobile.core.model.HistoryState
@@ -33,6 +37,10 @@ import com.orcamobile.core.model.PresetSelection
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.ProjectSummary
+import com.orcamobile.core.model.QueuedSend
+import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.SendRequest
+import com.orcamobile.core.model.SendStatus
 import com.orcamobile.core.model.SliceEvent
 import com.orcamobile.core.model.SliceResult
 import com.orcamobile.core.model.TransformEdit
@@ -49,6 +57,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
@@ -62,11 +71,13 @@ class PrepareViewModel @Inject constructor(
     private val settings: UserSettingsRepository,
     private val sliceProject: SliceProjectUseCase,
     private val plateTools: PlateToolsUseCase,
-    private val testPrintHost: TestPrintHostUseCase,
-    private val sendGcode: SendGcodeUseCase,
+    private val sendQueue: SendQueue,
+    private val sessions: PrinterSessions,
+    private val hosts: PrintHostClientFactory,
     private val switcher: PresetSwitcher,
     private val saveProject: SaveProjectUseCase,
     private val documents: ProjectDocuments,
+    private val printers: PrinterRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PrepareUiState())
@@ -75,8 +86,17 @@ class PrepareViewModel @Inject constructor(
     private val _events = Channel<PrepareEvent>(Channel.BUFFERED)
     val events: Flow<PrepareEvent> = _events.receiveAsFlow()
 
+    /** The printer whose slots are followed, and how. */
+    private var slotsPrinter: SavedPrinter? = null
+    private var slotsJob: Job? = null
+
+    /** What the user chose per filament (null: the printer's choice), kept while the printer's slots change. */
+    private val pickedSlots = mutableMapOf<Int, Int?>()
+
+    /** The send this screen queued last, followed while it goes. */
+    private var sendId: Long? = null
+
     private var sliceJob: Job? = null
-    private var hostJob: Job? = null
     private var previewJob: Job? = null
     private var transformJob: Job? = null
 
@@ -96,12 +116,16 @@ class PrepareViewModel @Inject constructor(
             picker.choices.collect { applyPresets(it) }
         }
         viewModelScope.launch {
-            settings.printHost()?.let { host ->
-                updateHost { copy(type = host.type, address = host.baseUrl, apiKey = host.apiKey.orEmpty()) }
-            }
             val options = settings.printStartOptions()
             updateHost { copy(startOptions = options) }
         }
+        viewModelScope.launch {
+            combine(printers.printers, printers.selected, ::Pair).collect { (list, selected) ->
+                updateHost { copy(printers = list, printerId = selected) }
+                followSlots()
+            }
+        }
+        viewModelScope.launch { followSend() }
         viewModelScope.launch { followSettingsChanges() }
         viewModelScope.launch { followWipeTower() }
     }
@@ -442,14 +466,20 @@ class PrepareViewModel @Inject constructor(
             }
             is PrepareIntent.SetPreviewLayers -> updatePreview { copy(layers = intent.layers.clampTo(summary.layerCount)) }
             is PrepareIntent.SetPreviewColoring -> updatePreview { copy(coloring = intent.coloring) }
-            is PrepareIntent.SetHostType -> updateHost { copy(type = intent.type, status = PrintHostStatus.Idle) }
-            is PrepareIntent.SetHostAddress -> updateHost { copy(address = intent.address, status = PrintHostStatus.Idle) }
-            is PrepareIntent.SetHostApiKey -> updateHost { copy(apiKey = intent.apiKey, status = PrintHostStatus.Idle) }
+            is PrepareIntent.SelectSendTarget -> {
+                updateHost { copy(printerId = intent.id, status = PrintHostStatus.Idle) }
+                viewModelScope.launch { printers.select(intent.id) }
+            }
+            PrepareIntent.AddPrinter -> viewModelScope.launch { _events.send(PrepareEvent.AddPrinter) }
+            is PrepareIntent.SetFilamentSlot -> {
+                pickedSlots[intent.filament] = intent.slot
+                suggestSlots()
+            }
+            PrepareIntent.OpenPrinter -> _state.value.printHost.printerId?.let { id -> viewModelScope.launch { _events.send(PrepareEvent.OpenPrinter(id)) } }
             is PrepareIntent.SetStartPrint -> updateHost { copy(startPrint = intent.startPrint) }
             is PrepareIntent.SetTimeLapse -> updateStartOptions { copy(timeLapse = intent.enabled) }
             is PrepareIntent.SetHeatedBedLeveling -> updateStartOptions { copy(heatedBedLeveling = intent.enabled) }
             is PrepareIntent.SetBuildPlate -> updateStartOptions { copy(plate = intent.side) }
-            PrepareIntent.TestPrintHost -> testHost()
             PrepareIntent.SendToPrinter -> sendToPrinter()
         }
     }
@@ -496,6 +526,7 @@ class PrepareViewModel @Inject constructor(
      */
     private suspend fun applyPresets(choices: PresetChoices) {
         _state.update { it.copy(choices = choices) }
+        suggestSlots()
         val selection = choices.selection
         val old = _state.value
         if ((selection == old.presets && old.bed != null) || (selection == null && old.presets != null)) return
@@ -1039,45 +1070,79 @@ class PrepareViewModel @Inject constructor(
 
     // --- sending to a printer -----------------------------------------------
 
-    private fun testHost() {
-        val host = _state.value.printHost.config ?: return
-        runHostTask(PrintHostStatus.Testing) {
-            testPrintHost(host).fold(
-                {
-                    settings.savePrintHost(host)
-                    PrintHostStatus.Connected(it.description)
-                },
-                { PrintHostStatus.Failed(it.message ?: "Connection failed (${it.javaClass.simpleName})") },
-            )
+    /** Follows the chosen printer's filament slots: live where it has a connection, else read once. */
+    private fun followSlots() {
+        val printer = _state.value.printHost.printer
+        if (printer == slotsPrinter) return
+        slotsPrinter = printer
+        slotsJob?.cancel()
+        pickedSlots.clear()
+        updateHost { copy(slots = emptyList(), filamentSlots = emptyMap()) }
+        if (printer == null) return
+        slotsJob = viewModelScope.launch {
+            val live = sessions.connection(printer)
+            if (live != null) {
+                live.state.map { it.filamentSlots }.distinctUntilChanged().collect { slots ->
+                    updateHost { copy(slots = slots) }
+                    suggestSlots()
+                }
+            } else {
+                val slots = hosts.slots(printer.host)?.slots()?.getOrNull().orEmpty()
+                updateHost { copy(slots = slots) }
+                suggestSlots()
+            }
         }
+    }
+
+    /** Each filament's slot: the user's pick where still loaded, else the closest match. */
+    private fun suggestSlots() {
+        val host = _state.value.printHost
+        val choices = _state.value.choices
+        val filaments = choices.slots.indices.map { i -> PlateFilament(FilamentMatching.materialOf(choices.slots[i].preset), choices.colourOf(i)) }
+        val suggested = FilamentMatching.match(filaments, host.slots)
+        val loaded = host.slots.filter { it.loaded }.map { it.index }.toSet()
+        val mapping = buildMap {
+            for (i in filaments.indices) {
+                if (pickedSlots.containsKey(i)) {
+                    val picked = pickedSlots[i]
+                    // Left to the printer.
+                    if (picked == null) continue
+                    if (picked in loaded) {
+                        put(i, picked)
+                        continue
+                    }
+                }
+                suggested[i]?.let { put(i, it) }
+            }
+        }
+        updateHost { copy(filamentSlots = mapping) }
     }
 
     private fun sendToPrinter() {
-        val host = _state.value.printHost.config ?: return
+        val host = _state.value.printHost
+        val printer = host.printer ?: return
         val gcode = (_state.value.slice as? SliceUiState.Done)?.gcodePath ?: return
-        val startPrint = _state.value.printHost.startPrint
-        val options = _state.value.printHost.startOptions
-        runHostTask(PrintHostStatus.Sending(0)) {
-            sendGcode(host, gcode, startPrint, options) { sent, total ->
-                val percent = if (total > 0) (sent * 100 / total).toInt() else 0
-                updateHost { if (status is PrintHostStatus.Sending) copy(status = PrintHostStatus.Sending(percent)) else this }
-            }.fold(
-                {
-                    settings.savePrintHost(host)
-                    PrintHostStatus.Sent(startPrint)
-                },
-                { PrintHostStatus.Failed(it.message ?: "Upload failed (${it.javaClass.simpleName})") },
-            )
-        }
+        if (host.status is PrintHostStatus.Sending) return
+        val startPrint = host.startPrint || printer.host.type.printsWhatItIsSent
+        val options = host.startOptions.copy(filamentSlots = host.filamentSlots)
+        sendId = sendQueue.enqueue(SendRequest(printer, gcode, File(gcode).name, startPrint, options))
+        // It may have moved on already.
+        showSend(sendQueue.sends.value)
     }
 
-    private fun runHostTask(initial: PrintHostStatus, task: suspend () -> PrintHostStatus) {
-        if (hostJob?.isActive == true) return
-        updateHost { copy(status = initial) }
-        hostJob = viewModelScope.launch {
-            val result = task()
-            updateHost { copy(status = result) }
+    private suspend fun followSend(): Nothing = sendQueue.sends.collect(::showSend)
+
+    /** The queued send's progress, as this screen shows it. */
+    private fun showSend(sends: List<QueuedSend>) {
+        val send = sends.firstOrNull { it.id == sendId } ?: return
+        val status = when (val status = send.status) {
+            SendStatus.Queued -> PrintHostStatus.Sending(0)
+            is SendStatus.Sending -> PrintHostStatus.Sending(status.percent)
+            is SendStatus.Sent -> PrintHostStatus.Sent(status.printing)
+            is SendStatus.Failed -> PrintHostStatus.Failed(status.message)
+            SendStatus.Cancelled -> PrintHostStatus.Idle
         }
+        updateHost { copy(status = status) }
     }
 
     private fun updateStartOptions(transform: PrintStartOptions.() -> PrintStartOptions) {

@@ -1,15 +1,16 @@
 package com.orcamobile.core.printer.http
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** An HTTP error from a printer host, with the status and the start of the body. */
 class PrintHostHttpException(val status: Int, body: String) :
@@ -48,3 +49,14 @@ internal fun hasExplicitPort(raw: String): Boolean {
 
 internal fun Request.Builder.apiKey(key: String?): Request.Builder =
     if (key.isNullOrBlank()) this else header("X-Api-Key", key)
+
+/** [this] client, answering HTTP Digest challenges with [user] and [password] when both are set. */
+internal fun OkHttpClient.withDigest(user: String?, password: String?): OkHttpClient =
+    if (user.isNullOrBlank() || password.isNullOrEmpty()) this else newBuilder().authenticator(DigestAuthenticator(user, password)).build()
+
+/** Percent-encodes each segment of [path], keeping its slashes. */
+internal fun encodePathSegments(path: String): String =
+    path.split('/').joinToString("/") { java.net.URLEncoder.encode(it, Charsets.UTF_8.name()).replace("+", "%20") }
+
+/** [value] encoded for a query string. */
+internal fun encodeQuery(value: String): String = java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")

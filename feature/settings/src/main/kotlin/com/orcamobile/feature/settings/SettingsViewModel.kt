@@ -351,12 +351,14 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun pageUi(page: SettingsPage, mode: OptionMode): PageUi? {
-        val groups = page.groups.mapNotNull { group -> groupUi(group.title, group.keys, mode) }
+        val groups = page.groups.mapNotNull { group -> groupUi(group.title, group.keys, mode, lines = group.lines) }
         return groups.takeIf { it.isNotEmpty() }?.let { PageUi(page.title, it) }
     }
 
-    private fun groupUi(title: String, keys: List<String>, mode: OptionMode, path: String? = null): GroupUi? {
-        val rows = keys.mapNotNull { key -> row(key, mode) }
+    private fun groupUi(title: String, keys: List<String>, mode: OptionMode, path: String? = null, lines: Map<String, String> = emptyMap()): GroupUi? {
+        // The desktop's rules hide a whole line by one of its options (a plate type's two temperatures).
+        val hiddenLines = keys.filter { lines[it] != null && !review.stateOf(it).visible }.mapNotNull { lines[it] }.toSet()
+        val rows = keys.filterNot { lines[it] in hiddenLines }.mapNotNull { key -> row(key, mode)?.copy(line = lines[key]) }
         return rows.takeIf { it.isNotEmpty() }?.let { GroupUi(title, it, path) }
     }
 
@@ -390,7 +392,7 @@ class SettingsViewModel @Inject constructor(
         return _state.value.kinds.flatMap { kind ->
             tabs.of(kind).flatMap { page ->
                 page.groups.mapNotNull { group ->
-                    groupUi(group.title, group.keys.filter(::matches), mode, path = "${kindTitle(kind)} › ${page.title}")
+                    groupUi(group.title, group.keys.filter(::matches), mode, path = "${kindTitle(kind)} › ${page.title}", lines = group.lines)
                 }
             }
         }
@@ -426,8 +428,9 @@ class SettingsViewModel @Inject constructor(
         PresetKind.PRINTER -> "Printer"
     }
 
-    private companion object {
-        const val OTHER_PAGE = "Other"
+    internal companion object {
+        /** The page for options the desktop shows on none of its pages; not "Others", one of the desktop's own. */
+        const val OTHER_PAGE = "More"
         const val MAX_RULE_ROUNDS = 3
     }
 }

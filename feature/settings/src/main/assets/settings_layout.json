@@ -318,7 +318,17 @@
        "internal_bridge_speed",
        "bridge_volumetric_flow",
        "internal_bridge_volumetric_flow"
-      ]
+      ],
+      "lines": {
+       "overhang_1_4_speed": "Overhang speed",
+       "overhang_2_4_speed": "Overhang speed",
+       "overhang_3_4_speed": "Overhang speed",
+       "overhang_4_4_speed": "Overhang speed",
+       "bridge_speed": "Bridge",
+       "internal_bridge_speed": "Bridge",
+       "bridge_volumetric_flow": "Bridge",
+       "internal_bridge_volumetric_flow": "Bridge"
+      }
      },
      {
       "group": "Travel speed",
@@ -670,7 +680,11 @@
        "idle_temperature",
        "nozzle_temperature_range_low",
        "nozzle_temperature_range_high"
-      ]
+      ],
+      "lines": {
+       "nozzle_temperature_range_low": "Recommended nozzle temperature",
+       "nozzle_temperature_range_high": "Recommended nozzle temperature"
+      }
      },
      {
       "group": "Flow ratio and Pressure Advance",
@@ -698,7 +712,11 @@
       "options": [
        "nozzle_temperature_initial_layer",
        "nozzle_temperature"
-      ]
+      ],
+      "lines": {
+       "nozzle_temperature_initial_layer": "Nozzle",
+       "nozzle_temperature": "Nozzle"
+      }
      },
      {
       "group": "Bed temperature",
@@ -715,7 +733,21 @@
        "hot_plate_temp",
        "textured_plate_temp_initial_layer",
        "textured_plate_temp"
-      ]
+      ],
+      "lines": {
+       "supertack_plate_temp_initial_layer": "Cool Plate (SuperTack)",
+       "supertack_plate_temp": "Cool Plate (SuperTack)",
+       "cool_plate_temp_initial_layer": "Cool Plate",
+       "cool_plate_temp": "Cool Plate",
+       "textured_cool_plate_temp_initial_layer": "Textured Cool Plate",
+       "textured_cool_plate_temp": "Textured Cool Plate",
+       "eng_plate_temp_initial_layer": "Engineering Plate",
+       "eng_plate_temp": "Engineering Plate",
+       "hot_plate_temp_initial_layer": "Smooth PEI Plate / High Temp Plate",
+       "hot_plate_temp": "Smooth PEI Plate / High Temp Plate",
+       "textured_plate_temp_initial_layer": "Textured PEI Plate",
+       "textured_plate_temp": "Textured PEI Plate"
+      }
      },
      {
       "group": "Volumetric speed limitation",
@@ -755,7 +787,13 @@
        "internal_bridge_fan_speed",
        "support_material_interface_fan_speed",
        "ironing_fan_speed"
-      ]
+      ],
+      "lines": {
+       "fan_min_speed": "Min fan speed threshold",
+       "fan_cooling_layer_time": "Min fan speed threshold",
+       "fan_max_speed": "Max fan speed threshold",
+       "slow_down_layer_time": "Max fan speed threshold"
+      }
      },
      {
       "group": "Auxiliary part cooling fan",
@@ -771,7 +809,13 @@
        "during_print_exhaust_fan_speed",
        "activate_air_filtration_on_completion",
        "complete_print_exhaust_fan_speed"
-      ]
+      ],
+      "lines": {
+       "activate_air_filtration_during_print": "During print",
+       "during_print_exhaust_fan_speed": "During print",
+       "activate_air_filtration_on_completion": "Complete print",
+       "complete_print_exhaust_fan_speed": "Complete print"
+      }
      }
     ]
    },
@@ -1143,7 +1187,15 @@
        "input_shaping_freq_y",
        "input_shaping_damp_x",
        "input_shaping_damp_y"
-      ]
+      ],
+      "lines": {
+       "min_resonance_avoidance_speed": "Resonance Avoidance Speed",
+       "max_resonance_avoidance_speed": "Resonance Avoidance Speed",
+       "input_shaping_freq_x": "Frequency",
+       "input_shaping_freq_y": "Frequency",
+       "input_shaping_damp_x": "Damping",
+       "input_shaping_damp_y": "Damping"
+      }
      },
      {
       "group": "Speed limitation",

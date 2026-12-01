@@ -3,9 +3,9 @@ package com.orcamobile.feature.setup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,6 +49,7 @@ import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostType
 
 @Composable
@@ -208,7 +209,7 @@ private fun ConnectionPage(host: HostForm, onIntent: (SetupIntent) -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.setup_connection_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.setup_connection_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ListGroup(items = PrintHostType.entries) { type ->
+        ListGroup(items = SETUP_HOST_TYPES) { type ->
             Row(
                 Modifier.fillMaxWidth()
                     .selectable(selected = host.type == type, role = Role.RadioButton) { onIntent(SetupIntent.SetHostType(type)) }
@@ -228,7 +229,7 @@ private fun ConnectionPage(host: HostForm, onIntent: (SetupIntent) -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (host.type != PrintHostType.ELEGOO_LINK) {
+        if (HostField.API_KEY in host.type.fields) {
             OutlinedTextField(
                 value = host.apiKey,
                 onValueChange = { onIntent(SetupIntent.SetHostApiKey(it)) },
@@ -253,3 +254,6 @@ private fun ConnectionPage(host: HostForm, onIntent: (SetupIntent) -> Unit) {
         Text(stringResource(R.string.setup_connection_later), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** The connections set up here: an address and at most a key. The others are added on the Printers screen. */
+private val SETUP_HOST_TYPES = PrintHostType.entries.filter { type -> type.fields.all { it == HostField.API_KEY } }

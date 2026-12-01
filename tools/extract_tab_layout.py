@@ -9,6 +9,11 @@ and option in the order the desktop app shows them:
                                                            "options": ["layer_height", ...]}]}],
               "filament": [...], "printer": [...]}}
 
+A group also has "lines" where options share a labelled line on the desktop
+(``Line line = { L("Cool Plate"), ... }; line.append_option(...)``): the option
+key to the line's label, as in {"cool_plate_temp_initial_layer": "Cool Plate"}.
+Options on a line of their own have no entry.
+
 Options are found in the forms Tab.cpp uses to place them on a page:
 ``append_single_option_line("key")``, ``get_option("key")`` (an option added to
 a custom line) and ``create_single_option_line("key")``. Indexed keys such as
@@ -51,6 +56,10 @@ FOR_INLINE = re.compile(r'for\s*\(\s*const\s+std::string\s*&?\s*\w+\s*:\s*\{')
 # append_option_line(optgroup, "prefix_" + axis, ...) or append_option_line(optgroup, axis, ...)
 LOOP_OPTION = re.compile(r'append_option_line\(\s*optgroup\s*,\s*(?:"([a-z0-9_]+)"\s*\+\s*)?(\w+)\s*[,)]')
 QUOTED = re.compile(r'"([a-z0-9_]+)"')
+# line = { L("Cool Plate"), L("tooltip") }; or Line line = { L("..."), ... };
+LINE = re.compile(r'\b(?:Line\s+)?(\w+)\s*=?\s*\{\s*L\("([^"]+)"\s*\)?\s*,')
+LINE_OPTION = re.compile(r'(\w+)\.append_option\(')
+LINE_END = re.compile(r'append_line\(\s*(\w+)\s*\)')
 # for (const PublishablePrinterOption& opt : publishable_printer_retraction_options())
 FOR_FUNCTION = re.compile(r'for\s*\([^:]+:\s*(\w+)\(\)\s*\)')
 
@@ -98,6 +107,7 @@ def parse(body: str, pages: list, seen: set) -> None:
     page = group = None
     named_lists = {name: QUOTED.findall(items) for name, items in NAMED_LIST.findall(body)}
     loop_values = {}           # loop variable -> the list it runs over
+    line_labels = {}           # Line variable -> its label, until appended
     inline_list = False        # inside "for (... : { ... })"
 
     def add(key):
@@ -109,6 +119,7 @@ def parse(body: str, pages: list, seen: set) -> None:
             page['groups'].append(group)
         group['options'].append(key)
         seen.add(key)
+        return True
 
     for raw in body.splitlines():
         line = raw.strip()
@@ -141,8 +152,15 @@ def parse(body: str, pages: list, seen: set) -> None:
         for prefix, var in LOOP_OPTION.findall(line):
             for value in loop_values.get(var, []):
                 add((prefix or '') + value)
+        if m := LINE.search(line):
+            line_labels[m.group(1)] = m.group(2)
+        owner = LINE_OPTION.search(line)
+        label = line_labels.get(owner.group(1)) if owner else None
         for key in OPTION.findall(line):
-            add(key)
+            if add(key) and label:
+                group.setdefault('lines', {})[key] = label
+        if m := LINE_END.search(line):
+            line_labels.pop(m.group(1), None)
 
 
 def extract(source: str) -> dict:

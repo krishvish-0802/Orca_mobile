@@ -31,7 +31,6 @@ import com.orcamobile.core.model.OptionType
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PresetOptionKeys
 import com.orcamobile.core.model.PresetSelection
-import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.RulesScope
@@ -111,8 +110,6 @@ class SettingsViewModelTest {
         override suspend fun savePresetSelection(selection: PresetSelection) {
             saved = selection
         }
-        override suspend fun printHost(): PrintHostConfig? = null
-        override suspend fun savePrintHost(host: PrintHostConfig) = Unit
         override suspend fun printStartOptions() = PrintStartOptions()
         override suspend fun savePrintStartOptions(options: PrintStartOptions) = Unit
     }
@@ -231,7 +228,7 @@ class SettingsViewModelTest {
     @Test
     fun `shows the desktop pages, with options the layout misses on an Other page`() {
         val vm = viewModel()
-        assertEquals(listOf("Quality", "Strength", "Other"), vm.state.value.pages.map { it.title })
+        assertEquals(listOf("Quality", "Strength", "More"), vm.state.value.pages.map { it.title })
 
         vm.onIntent(SettingsIntent.SelectPage(2))
         assertEquals(listOf("ironing_expansion"), vm.state.value.page?.groups?.single()?.rows?.map { it.option.key })

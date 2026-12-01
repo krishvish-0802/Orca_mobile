@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_channel_work">Sending and watching prints</string>
+    <string name="background_channel_prints">Print finished or stopped</string>
+    <string name="background_sending">Sending %1$s to %2$s</string>
+    <string name="background_sending_progress">%1$d%%</string>
+    <string name="background_queued">%1$d more waiting to be sent</string>
+    <string name="background_watching">%1$s: %2$s</string>
+    <string name="background_watching_many">Watching %1$d prints</string>
+    <string name="background_working">Working with your printers</string>
+    <string name="background_finished">%1$s finished %2$s</string>
+    <string name="background_failed">%1$s stopped with an error</string>
+    <string name="background_cancelled">%1$s: the print was stopped</string>
+    <string name="background_paused">%1$s paused the print</string>
+    <string name="background_paused_body">It may need filament or attention.</string>
+    <string name="background_send_failed">Couldn\'t send %1$s to %2$s</string>
+</resources>
