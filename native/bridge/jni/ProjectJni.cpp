@@ -184,7 +184,7 @@ void native_project_release(JNIEnv*, jclass, jlong handle)
 
 // A calibration test as a new project. `request` is {"test", "start", "end", "step",
 // "printNumbers", "speeds", "accelerations", "freqStartX", "freqEndX", "freqStartY",
-// "freqEndY", "testModel", "shaperType", "vfaLayerHeight", "nozzleBasedResize", "pass",
+// "freqEndY", "testModel", "shaperType", "vfaLayerHeight", "nozzleBasedResize", "autoAdjust", "pass",
 // "linear", "topPattern", "filament"}; the settings are `presets` with `keys` = `values`.
 // Returns {"handle", "objects", "settings": {key: value}, "name", "notes": [..]} or {"error"}.
 jstring native_calibration_create(JNIEnv* env, jclass, jstring request_json, jstring presets, jobjectArray keys, jobjectArray values)
@@ -210,6 +210,7 @@ jstring native_calibration_create(JNIEnv* env, jclass, jstring request_json, jst
         request.shaper_type = r.value("shaperType", std::string());
         request.vfa_layer_height = r.value("vfaLayerHeight", 0.0);
         request.nozzle_based_resize = r.value("nozzleBasedResize", true);
+        request.auto_adjust = r.value("autoAdjust", true);
         request.pass = r.value("pass", 1);
         request.linear = r.value("linear", false);
         request.top_pattern = r.value("topPattern", std::string("monotonic"));

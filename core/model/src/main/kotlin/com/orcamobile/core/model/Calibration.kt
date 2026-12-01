@@ -38,6 +38,8 @@ data class CalibrationRequest(
     val shaperType: String = "",
     val vfaLayerHeight: Double = 0.0,
     val nozzleBasedResize: Boolean = true,
+    /** VFA: reach an end speed beyond the max volumetric speed by a lower layer height (or end speed). */
+    val autoAdjust: Boolean = true,
     /** Flow rate: pass 1 or 2; [linear] for Orca YOLO. */
     val pass: Int = 1,
     val linear: Boolean = false,

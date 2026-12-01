@@ -127,6 +127,14 @@ class NativeCalibrationDeviceTest {
     }
 
     @Test
+    fun vfaBeyondTheMaxVolumetricSpeedLowersTheLayerHeightOrEndSpeed() {
+        val (loaded, _) = sliced(CalibrationRequest(CalibrationTest.VFA, start = 40.0, end = 600.0, step = 20.0))
+        assertTrue("No note: ${loaded.notes}", loaded.notes.single().contains("maximum volumetric speed"))
+        val (kept, _) = sliced(CalibrationRequest(CalibrationTest.VFA, start = 40.0, end = 600.0, step = 20.0, autoAdjust = false))
+        assertTrue(kept.notes.single().contains("upper blocks will print at that speed"))
+    }
+
+    @Test
     fun retractionTowerStepsTheLength() {
         val (_, gcode) = sliced(CalibrationRequest(CalibrationTest.RETRACTION, start = 0.0, end = 2.0, step = 0.1))
         assertTrue(count(gcode, "^; Calib_Retraction_tower:") > 10)

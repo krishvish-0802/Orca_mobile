@@ -160,7 +160,7 @@ internal object EngineJson {
             printNumbers = request.printNumbers, speeds = request.speeds, accelerations = request.accelerations,
             freqStartX = request.freqStartX, freqEndX = request.freqEndX, freqStartY = request.freqStartY, freqEndY = request.freqEndY,
             testModel = request.testModel, shaperType = request.shaperType, vfaLayerHeight = request.vfaLayerHeight,
-            nozzleBasedResize = request.nozzleBasedResize, pass = request.pass, linear = request.linear,
+            nozzleBasedResize = request.nozzleBasedResize, autoAdjust = request.autoAdjust, pass = request.pass, linear = request.linear,
             topPattern = request.topPattern, filament = request.filament,
         ),
     )
@@ -509,6 +509,7 @@ internal object EngineJson {
         val shaperType: String,
         val vfaLayerHeight: Double,
         val nozzleBasedResize: Boolean,
+        val autoAdjust: Boolean,
         val pass: Int,
         val linear: Boolean,
         val topPattern: String,

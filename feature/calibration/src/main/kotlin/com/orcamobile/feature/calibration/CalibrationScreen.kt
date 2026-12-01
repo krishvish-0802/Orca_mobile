@@ -232,6 +232,8 @@ private fun FormSheet(state: CalibrationUiState, form: CalibrationForm, printer:
                     update(form.copy(start = s, end = e, step = st))
                 }
                 ResizeSwitch(form.resize) { update(form.copy(resize = it)) }
+                SwitchRow(R.string.calibration_auto_adjust, form.autoAdjust, enabled = form.resize) { update(form.copy(autoAdjust = it)) }
+                Hint(R.string.calibration_auto_adjust_hint)
             }
         }
         state.problem?.let { problem ->

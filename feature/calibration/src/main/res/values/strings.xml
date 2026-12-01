@@ -37,6 +37,8 @@
     <string name="calibration_step">Step</string>
     <string name="calibration_resize">Auto-scale for nozzle</string>
     <string name="calibration_resize_hint">The model is made for a 0.4 mm nozzle at 0.2 mm layers. Scaling (recommended) resizes it to your nozzle so the test reads well.</string>
+    <string name="calibration_auto_adjust">Auto-adjust to max volumetric speed</string>
+    <string name="calibration_auto_adjust_hint">If the end speed would exceed the filament\'s maximum volumetric speed, lower the layer height (to one this printer\'s profiles use) to reach it. If even the smallest is not enough, the end speed is lowered instead.</string>
     <string name="calibration_start_temperature">Start temp</string>
     <string name="calibration_end_temperature">End temp</string>
     <string name="calibration_temperature_hint">Starts from the filament\'s recommended range. The tower steps 5 °C a block.</string>

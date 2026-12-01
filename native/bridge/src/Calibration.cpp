@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <clocale>
+#include <cstdio>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -697,6 +698,94 @@ void retraction(Settings& s, const Calib_Params& params, Built& out)
 
 // --- VFA ---------------------------------------------------------------------
 
+// VFA_Test_Dlg::on_start: an end speed beyond the filament's max volumetric speed
+// would be clamped, so the upper blocks wouldn't print at their speeds. With
+// auto-adjust (and resizing, which lets the layer height change) the layer height
+// drops to the largest a compatible process uses that reaches the end speed, or
+// failing that to the smallest, with the end speed lowered to what it reaches.
+// The desktop asks before lowering the speed; here it's done and noted.
+void vfa_auto_adjust(const Settings& s, const CalibrationRequest& request, PresetCatalog* catalog, Calib_Params& params,
+                     std::vector<std::string>& notes)
+{
+    const double nozzle = s.nozzle_diameter(params.extruder_id) > 0.0 ? s.nozzle_diameter(params.extruder_id) : vfa_base_nozzle_diameter;
+    const double preset_lh = s.config.opt_float("layer_height") > 0.0 ? s.config.opt_float("layer_height") : nozzle / 2.0;
+    const double default_lh = params.nozzle_based_resize ? nozzle / 2.0 : preset_lh;
+    const double max_volumetric = s.filament_value("filament_max_volumetric_speed");
+    const double min_lh = s.float_at("min_layer_height");
+    const double max_lh = s.float_at("max_layer_height");
+    double line_width = s.config.get_abs_value("outer_wall_line_width", nozzle);
+    if (line_width <= 0.0)
+        line_width = s.config.get_abs_value("line_width", nozzle);
+    if (line_width <= 0.0)
+        line_width = nozzle;
+    const auto limit = [&](double lh) {
+        const double mm3_per_mm = Flow(float(line_width), float(lh), float(nozzle)).mm3_per_mm();
+        return mm3_per_mm > 0.0 ? max_volumetric / mm3_per_mm : 1e9;
+    };
+    if (max_volumetric <= 0.0 || params.end <= limit(default_lh))
+        return;
+    char buffer[400];
+    if (!request.auto_adjust || !params.nozzle_based_resize || catalog == nullptr || !request.presets) {
+        std::snprintf(buffer, sizeof(buffer),
+                      "The end speed (%.0f mm/s) exceeds the filament's maximum volumetric speed (%.1f mm³/s), which limits the outer wall "
+                      "to about %.0f mm/s: the upper blocks will print at that speed.",
+                      params.end, max_volumetric, limit(default_lh));
+        notes.emplace_back(buffer);
+        return;
+    }
+    // The layer heights of the processes compatible with the printer, within its limits.
+    std::vector<double> candidates;
+    const PresetSelection& selection = *request.presets;
+    for (const std::string& process : catalog->compatible_presets(selection.vendor, selection.printer).processes) {
+        PresetSelection other = selection;
+        other.process = process;
+        try {
+            const auto values = catalog->config_values(other, {"layer_height"});
+            const auto it = values.find("layer_height");
+            if (it == values.end())
+                continue;
+            const double lh = std::stod(it->second);
+            if (lh <= 0.0 || (min_lh > 0.0 && lh < min_lh - 1e-6) || (max_lh > 0.0 && lh > max_lh + 1e-6))
+                continue;
+            candidates.push_back(lh);
+        } catch (const std::exception&) {
+        }
+    }
+    std::sort(candidates.begin(), candidates.end());
+    candidates.erase(std::unique(candidates.begin(), candidates.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), candidates.end());
+    double chosen = 0.0;
+    for (auto it = candidates.rbegin(); it != candidates.rend(); ++it)
+        if (*it <= default_lh + 1e-6 && limit(*it) >= params.end) {
+            chosen = *it;
+            break;
+        }
+    if (chosen > 0.0) {
+        params.vfa_layer_height = chosen;
+        std::snprintf(buffer, sizeof(buffer),
+                      "The end speed (%.0f mm/s) exceeds the filament's maximum volumetric speed (%.1f mm³/s) at the default layer height "
+                      "(%.2f mm). The layer height has been reduced to %.2f mm (a value used by this printer's profiles) so the tower can "
+                      "reach the requested speed.",
+                      params.end, max_volumetric, default_lh, chosen);
+    } else if (!candidates.empty()) {
+        const double smallest = candidates.front();
+        double new_end = std::floor(limit(smallest) / params.step) * params.step;
+        if (new_end < params.start + params.step)
+            new_end = params.start + params.step;
+        std::snprintf(buffer, sizeof(buffer),
+                      "Even at the smallest layer height used by this printer's profiles (%.2f mm) the end speed (%.0f mm/s) exceeds the "
+                      "filament's maximum volumetric speed (%.1f mm³/s). The layer height is %.2f mm and the end speed lowered to %.0f mm/s.",
+                      smallest, params.end, max_volumetric, smallest, new_end);
+        params.end = new_end;
+        params.vfa_layer_height = smallest;
+    } else {
+        std::snprintf(buffer, sizeof(buffer),
+                      "The end speed (%.0f mm/s) exceeds the filament's maximum volumetric speed (%.1f mm³/s), which limits the outer wall "
+                      "to about %.0f mm/s: the upper blocks will print at that speed.",
+                      params.end, max_volumetric, limit(default_lh));
+    }
+    notes.emplace_back(buffer);
+}
+
 void vfa(Settings& s, const Calib_Params& params, Built& out)
 {
     out.model = load_test_model("/calib/vfa/vfa.drc", s.bed());
@@ -953,10 +1042,14 @@ CalibrationSetup make_calibration(const CalibrationRequest& request, PresetCatal
         out.name = "Max volumetric speed test";
         max_volumetric_speed(s, params_of(request, CalibMode::Calib_Vol_speed_Tower), out);
         break;
-    case T::Vfa:
+    case T::Vfa: {
         out.name = "VFA test";
-        vfa(s, params_of(request, CalibMode::Calib_VFA_Tower), out);
+        Calib_Params p = params_of(request, CalibMode::Calib_VFA_Tower);
+        p.vfa_layer_height = 0.0;
+        vfa_auto_adjust(s, request, catalog, p, out.notes);
+        vfa(s, p, out);
         break;
+    }
     case T::Retraction:
         out.name = "Retraction";
         params = params_of(request, CalibMode::Calib_Retraction_tower);

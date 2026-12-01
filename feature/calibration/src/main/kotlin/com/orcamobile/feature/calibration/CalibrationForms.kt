@@ -314,6 +314,8 @@ data class VfaForm(
     val end: Double = 200.0,
     val step: Double = 10.0,
     val resize: Boolean = true,
+    /** Reach an end speed beyond the filament's max volumetric speed (needs [resize]). */
+    val autoAdjust: Boolean = true,
     override val filament: Int = 0,
 ) : CalibrationForm {
     override val kind get() = CalibrationKind.VFA
@@ -323,7 +325,9 @@ data class VfaForm(
         if (start <= 10 || step <= 0 || end < start + step) FormProblem(R.string.calibration_problem_vfa) else null
 
     override fun request(printer: CalibrationPrinter) =
-        CalibrationRequest(CalibrationTest.VFA, start = start, end = end, step = step, nozzleBasedResize = resize, filament = filament)
+        CalibrationRequest(
+            CalibrationTest.VFA, start = start, end = end, step = step, nozzleBasedResize = resize, autoAdjust = autoAdjust, filament = filament,
+        )
 }
 
 /** The shaper chosen, or the printer's first (as the dialogs select it). */

@@ -55,6 +55,9 @@ struct CalibrationRequest {
     std::string shaper_type;
     double vfa_layer_height = 0.0;
     bool nozzle_based_resize = true;
+    // VFA: when the end speed is beyond the filament's max volumetric speed, lower
+    // the layer height (or, failing that, the end speed) to reach it.
+    bool auto_adjust = true;
     // Flow rate: pass 1 or 2; linear is "Orca YOLO" (pass 2 its perfectionist version).
     int pass = 1;
     bool linear = false;
