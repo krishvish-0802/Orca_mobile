@@ -4,6 +4,7 @@ import com.orcamobile.core.model.ArrangeOptions
 import com.orcamobile.core.model.Axes
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.BedShape
+import com.orcamobile.core.model.CalibrationPrinter
 import com.orcamobile.core.model.CalibrationRequest
 import com.orcamobile.core.model.CompatiblePresets
 import com.orcamobile.core.model.ConfigOption
@@ -131,6 +132,12 @@ internal object EngineJson {
     fun calibration(payload: String): Result<CalibrationLoaded> = decodeOrError(payload) { element ->
         val dto = json.decodeFromJsonElement(CalibrationDto.serializer(), element)
         CalibrationLoaded(LoadedProject(dto.handle.toLong(), dto.objects.map { it.toModel() }), dto.settings, dto.name, dto.notes)
+    }
+
+    fun calibrationPrinter(payload: String): Result<CalibrationPrinter> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(CalibrationPrinterDto.serializer(), element).let {
+            CalibrationPrinter(it.gcodeFlavor, it.junctionDeviation, it.oneFrequencyRange, it.shaperTypes, it.temperatureStart, it.temperatureEnd)
+        }
     }
 
     /** The request as native_calibration_create reads it. */
@@ -458,6 +465,16 @@ internal object EngineJson {
         val settings: Map<String, String> = emptyMap(),
         val name: String = "",
         val notes: List<String> = emptyList(),
+    )
+
+    @Serializable
+    private data class CalibrationPrinterDto(
+        val gcodeFlavor: String,
+        val junctionDeviation: Boolean,
+        val oneFrequencyRange: Boolean,
+        val shaperTypes: List<String>,
+        val temperatureStart: Int,
+        val temperatureEnd: Int,
     )
 
     @Serializable

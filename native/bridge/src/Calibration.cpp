@@ -781,6 +781,47 @@ void cornering(Settings& s, const Calib_Params& params, Built& out)
 
 } // namespace
 
+CalibrationPrinter calibration_printer(const std::optional<PresetSelection>& presets, const std::map<std::string, std::string>& overrides,
+                                       int filament, PresetCatalog* catalog)
+{
+    const Settings s(ConfigBuilder::resolve(presets, overrides, catalog, false), filament);
+    CalibrationPrinter out;
+    const auto* flavor = s.config.option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor");
+    const GCodeFlavor f = flavor != nullptr ? flavor->value : GCodeFlavor::gcfMarlinFirmware;
+    out.gcode_flavor = ConfigOptionEnum<GCodeFlavor>::get_enum_names()[f];
+    out.junction_deviation = s.has_junction_deviation();
+    out.one_frequency_range = f == GCodeFlavor::gcfRepRapFirmware;
+
+    // Tab.cpp's input_shaper_types_for_flavor, less Disable (calib_dlg's get_shaper_type_values).
+    using I = InputShaperType;
+    std::vector<I> types;
+    switch (f) {
+    case GCodeFlavor::gcfKlipper: types = {I::Default, I::ZV, I::MZV, I::ZVD, I::EI, I::TwoHumpEI, I::ThreeHumpEI}; break;
+    case GCodeFlavor::gcfRepRapFirmware: types = {I::Default, I::MZV, I::ZVD, I::ZVDD, I::ZVDDD, I::EI2, I::EI3, I::DAA}; break;
+    case GCodeFlavor::gcfMarlinFirmware: types = {I::ZV}; break;
+    default: types = {I::Default}; break;
+    }
+    const ConfigOptionDef* def = s.config.def()->get("input_shaping_type");
+    for (I type : types) {
+        const std::size_t index = std::size_t(type);
+        out.shaper_types.push_back(def != nullptr && index < def->enum_values.size() ? def->enum_values[index] : std::to_string(int(type)));
+    }
+
+    // Temp_Calibration_Dlg: the filament's recommended range in the tower's 5 °C steps, or PLA's.
+    const auto* low = dynamic_cast<const ConfigOptionVector<int>*>(s.config.option("nozzle_temperature_range_low"));
+    const auto* high = dynamic_cast<const ConfigOptionVector<int>*>(s.config.option("nozzle_temperature_range_high"));
+    if (low != nullptr && high != nullptr && !low->values.empty() && !high->values.empty()) {
+        const std::size_t i = std::size_t(std::max(filament, 0));
+        const int lo = std::max((low->values[std::min(i, low->values.size() - 1)] + 4) / 5 * 5, 155);
+        const int hi = std::min(high->values[std::min(i, high->values.size() - 1)] / 5 * 5, 500);
+        if (hi >= lo + 5) {
+            out.temperature_start = hi;
+            out.temperature_end = lo;
+        }
+    }
+    return out;
+}
+
 std::optional<CalibrationTest> calibration_test(const std::string& name)
 {
     static const std::map<std::string, CalibrationTest> names = {

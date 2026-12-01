@@ -230,7 +230,32 @@ jstring native_calibration_create(JNIEnv* env, jclass, jstring request_json, jst
     }
 }
 
+// What the calibration forms need of the printer: {"gcodeFlavor", "junctionDeviation",
+// "oneFrequencyRange", "shaperTypes": [..], "temperatureStart", "temperatureEnd"} or {"error"}.
+jstring native_calibration_printer(JNIEnv* env, jclass, jstring presets, jobjectArray keys, jobjectArray values, jint filament)
+{
+    try {
+        const auto selection = json::preset_selection_from_json(to_std_string(env, presets));
+        const auto overrides = to_string_map(env, keys, values);
+        orca::engine::CalibrationPrinter printer;
+        run_on_engine_thread([&] { printer = orca::engine::calibration_printer(selection, overrides, filament, catalog()); });
+        const nlohmann::json result = {
+            {"gcodeFlavor", printer.gcode_flavor},
+            {"junctionDeviation", printer.junction_deviation},
+            {"oneFrequencyRange", printer.one_frequency_range},
+            {"shaperTypes", printer.shaper_types},
+            {"temperatureStart", printer.temperature_start},
+            {"temperatureEnd", printer.temperature_end},
+        };
+        return to_jstring(env, result.dump());
+    } catch (const std::exception& e) {
+        return to_jstring(env, json::error_json(e.what()));
+    }
+}
+
 const JNINativeMethod kMethods[] = {
+    {"nativeCalibrationPrinter", "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;I)Ljava/lang/String;",
+     reinterpret_cast<void*>(native_calibration_printer)},
     {"nativeCalibrationCreate", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;",
      reinterpret_cast<void*>(native_calibration_create)},
     {"nativeProjectLoad", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(native_project_load)},

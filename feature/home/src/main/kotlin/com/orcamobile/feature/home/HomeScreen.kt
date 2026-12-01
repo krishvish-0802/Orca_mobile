@@ -44,6 +44,7 @@ import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
+import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.model.EngineInfo
@@ -55,6 +56,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenPrinters: () -> Unit = {},
+    onOpenCalibration: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -82,6 +84,7 @@ fun HomeRoute(
         onOpenSettings = onOpenSettings,
         onOpenSetup = onOpenSetup,
         onOpenPrinters = onOpenPrinters,
+        onOpenCalibration = onOpenCalibration,
     )
 }
 
@@ -101,6 +104,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenPrinters: () -> Unit = {},
+    onOpenCalibration: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     Scaffold { padding ->
@@ -116,7 +120,14 @@ fun HomeScreen(
             UpdateCard(state.update, onIntent)
             if (state.engine is EngineUiState.Ready) {
                 StartCard(state, onIntent, onPickModel)
-                PrinterSection(state.printerSetup, onChoose = { choosing = it }, onOpenSettings = onOpenSettings, onOpenSetup = onOpenSetup, onOpenPrinters = onOpenPrinters)
+                PrinterSection(
+                    state.printerSetup,
+                    onChoose = { choosing = it },
+                    onOpenSettings = onOpenSettings,
+                    onOpenSetup = onOpenSetup,
+                    onOpenPrinters = onOpenPrinters,
+                    onOpenCalibration = onOpenCalibration,
+                )
             }
         }
     }
@@ -227,6 +238,7 @@ private fun PrinterSection(
     onOpenSettings: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenPrinters: () -> Unit,
+    onOpenCalibration: () -> Unit,
 ) {
     SectionHeader(stringResource(R.string.home_printer_title))
     val notChosen = stringResource(R.string.home_not_chosen)
@@ -274,6 +286,16 @@ private fun PrinterSection(
             supporting = stringResource(R.string.home_printers_description),
             leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             onClick = onOpenPrinters,
+            trailing = chevron,
+        )
+    }
+    ListGroup(items = listOf(Unit)) {
+        ListRow(
+            title = stringResource(R.string.home_calibration),
+            supporting = stringResource(R.string.home_calibration_description),
+            leading = { Icon(OrcaIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = onOpenCalibration,
+            enabled = setup.selection != null,
             trailing = chevron,
         )
     }

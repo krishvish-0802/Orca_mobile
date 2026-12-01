@@ -20,6 +20,7 @@ import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.project.PlateConfigResolver
 import com.orcamobile.core.domain.project.PlateEditor
 import com.orcamobile.core.domain.project.ProjectDocuments
+import com.orcamobile.core.domain.project.OpenedProjects
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
 import com.orcamobile.core.domain.settings.PrintSettingsRepository
@@ -355,11 +356,18 @@ class PrepareViewModelTest {
         override suspend fun presetOptionKeys() = Result.success(PresetOptionKeys(listOf("layer_height"), emptyList(), emptyList()))
     }
 
-    private fun viewModel(projects: ProjectRepository, settings: UserSettingsRepository): PrepareViewModel {
+    private val opened = OpenedProjects()
+
+    private fun viewModel(
+        projects: ProjectRepository,
+        settings: UserSettingsRepository,
+        path: String = "/models/benchy.stl",
+    ): PrepareViewModel {
         val picker = PresetPicker(FakePresets(), settings)
         return PrepareViewModel(
-            SavedStateHandle(mapOf(PREPARE_MODEL_PATH_ARG to "/models/benchy.stl")),
+            SavedStateHandle(mapOf(PREPARE_MODEL_PATH_ARG to path)),
             projects,
+            opened,
             printSettings,
             previews,
             FakePresets(),
@@ -393,6 +401,24 @@ class PrepareViewModelTest {
         assertEquals(project, state.project)
         assertEquals(bed, state.bed)
         assertEquals(listOf(150.0 to 100.0), projects.centers)
+    }
+
+    @Test
+    fun `a calibration test opens as it was built, not loaded from a file or moved`() {
+        val built = project.copy(id = ProjectId("calibration"), sourcePath = "Pressure Advance Test")
+        val projects = FakeProjects(Result.failure(IllegalStateException("Not a file")))
+        val vm = viewModel(projects, FakeSettings(selection), path = opened.offer(built))
+
+        assertEquals(built, vm.state.value.project)
+        assertEquals(null, vm.state.value.error)
+        assertTrue(projects.centers.isEmpty())
+    }
+
+    @Test
+    fun `a calibration test gone with the app says to start it again`() {
+        val vm = viewModel(FakeProjects(Result.success(project)), FakeSettings(selection), path = "opened:old")
+        assertEquals(null, vm.state.value.project)
+        assertTrue(vm.state.value.error.orEmpty().contains("start it again"))
     }
 
     @Test

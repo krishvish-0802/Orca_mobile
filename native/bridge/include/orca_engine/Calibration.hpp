@@ -83,6 +83,22 @@ struct CalibrationSetup {
 CalibrationSetup make_calibration(const CalibrationRequest& request, PresetCatalog* catalog);
 
 // The test's name as the app passes it ("pa_line", "temperature_tower", ...); nullopt for an unknown one.
+// What the desktop's calibration dialogs read from the edited presets to offer
+// their fields: the firmware, whether it corners by junction deviation, its input
+// shapers, and the temperature range to start the tower with.
+struct CalibrationPrinter {
+    std::string gcode_flavor;
+    bool junction_deviation = false;
+    // RepRapFirmware shapes both axes as one: one frequency range.
+    bool one_frequency_range = false;
+    std::vector<std::string> shaper_types;
+    int temperature_start = 230;
+    int temperature_end = 190;
+};
+
+CalibrationPrinter calibration_printer(const std::optional<PresetSelection>& presets, const std::map<std::string, std::string>& overrides,
+                                       int filament, PresetCatalog* catalog);
+
 std::optional<CalibrationTest> calibration_test(const std::string& name);
 
 } // namespace orca::engine

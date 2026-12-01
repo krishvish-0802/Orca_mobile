@@ -55,6 +55,7 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":feature:setup"))
     implementation(project(":feature:devices"))
+    implementation(project(":feature:calibration"))
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

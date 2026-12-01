@@ -41,9 +41,23 @@ data class CalibrationRequest(
     /** Flow rate: pass 1 or 2; [linear] for Orca YOLO. */
     val pass: Int = 1,
     val linear: Boolean = false,
-    val topPattern: String = "monotonic",
+    /** Flow rate's top surface: Archimedean chords by default, as the desktop's dialog. */
+    val topPattern: String = "archimedeanchords",
     /** 0-based filament the test prints with. */
     val filament: Int = 0,
+)
+
+/** What the calibration forms offer for the chosen printer, as the desktop's dialogs read it. */
+data class CalibrationPrinter(
+    val gcodeFlavor: String = "marlin2",
+    /** Corners by junction deviation (mm) rather than jerk (mm/s). */
+    val junctionDeviation: Boolean = false,
+    /** RepRapFirmware: one frequency range for both axes. */
+    val oneFrequencyRange: Boolean = false,
+    val shaperTypes: List<String> = listOf("Default"),
+    /** The filament's recommended range, for the temperature tower. */
+    val temperatureStart: Int = 230,
+    val temperatureEnd: Int = 190,
 )
 
 /** A calibration test, ready on the plate: its project, and the settings it changes (to apply as unsaved changes). */
