@@ -17,10 +17,10 @@ import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
+import com.orcamobile.core.domain.project.OpenedProjects
 import com.orcamobile.core.domain.project.PlateConfigResolver
 import com.orcamobile.core.domain.project.PlateEditor
 import com.orcamobile.core.domain.project.ProjectDocuments
-import com.orcamobile.core.domain.project.OpenedProjects
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
 import com.orcamobile.core.domain.settings.PrintSettingsRepository

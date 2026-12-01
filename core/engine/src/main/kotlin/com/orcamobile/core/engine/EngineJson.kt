@@ -38,9 +38,9 @@ import com.orcamobile.core.model.VolumeInfo
 import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.model.WipeTower
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

@@ -8,6 +8,7 @@ import com.orcamobile.core.engine.resources.EngineResources
 import com.orcamobile.core.model.CalibrationRequest
 import com.orcamobile.core.model.CalibrationTest
 import com.orcamobile.core.model.PresetSelection
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,7 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
  * Every calibration test, with the desktop dialogs' default ranges, on the
