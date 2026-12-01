@@ -1,0 +1,55 @@
+package com.orcamobile.core.model
+
+/** The desktop's calibration tests (its Calibration menu), by the name the engine knows them. */
+enum class CalibrationTest(val wire: String) {
+    PA_LINE("pa_line"),
+    PA_PATTERN("pa_pattern"),
+    PA_TOWER("pa_tower"),
+    FLOW_RATE("flow_rate"),
+    TEMPERATURE_TOWER("temperature_tower"),
+    MAX_VOLUMETRIC_SPEED("max_volumetric_speed"),
+    VFA("vfa"),
+    RETRACTION("retraction"),
+    INPUT_SHAPING_FREQUENCY("input_shaping_frequency"),
+    INPUT_SHAPING_DAMPING("input_shaping_damping"),
+    CORNERING("cornering"),
+}
+
+/**
+ * A calibration test's parameters, as the desktop's calibration dialogs fill
+ * them (libslic3r's Calib_Params). Each test reads the ones it has.
+ */
+data class CalibrationRequest(
+    val test: CalibrationTest,
+    val start: Double = 0.0,
+    val end: Double = 1.0,
+    val step: Double = 0.1,
+    val printNumbers: Boolean = false,
+    /** Pressure advance pattern: a test per speed × acceleration; empty for the profile's. */
+    val speeds: List<Double> = emptyList(),
+    val accelerations: List<Double> = emptyList(),
+    /** Input shaping frequency ranges per axis (Hz). */
+    val freqStartX: Double = 0.0,
+    val freqEndX: Double = 1.0,
+    val freqStartY: Double = 0.0,
+    val freqEndY: Double = 1.0,
+    /** Which tower (ringing tower 0, fast tower 1, SCV 2 for cornering). */
+    val testModel: Int = 0,
+    val shaperType: String = "",
+    val vfaLayerHeight: Double = 0.0,
+    val nozzleBasedResize: Boolean = true,
+    /** Flow rate: pass 1 or 2; [linear] for Orca YOLO. */
+    val pass: Int = 1,
+    val linear: Boolean = false,
+    val topPattern: String = "monotonic",
+    /** 0-based filament the test prints with. */
+    val filament: Int = 0,
+)
+
+/** A calibration test, ready on the plate: its project, and the settings it changes (to apply as unsaved changes). */
+data class CalibrationSetup(
+    val project: ProjectSummary,
+    val settings: Map<String, String>,
+    val name: String,
+    val notes: List<String>,
+)

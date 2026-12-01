@@ -14,6 +14,7 @@
 #include "orca_engine/Json.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "orca_engine/PresetFiles.hpp"
+#include "orca_engine/Calibration.hpp"
 #include "orca_engine/Project.hpp"
 
 namespace orca::jni {
@@ -181,7 +182,57 @@ void native_project_release(JNIEnv*, jclass, jlong handle)
     delete from_handle<orca::engine::Project>(handle);
 }
 
+// A calibration test as a new project. `request` is {"test", "start", "end", "step",
+// "printNumbers", "speeds", "accelerations", "freqStartX", "freqEndX", "freqStartY",
+// "freqEndY", "testModel", "shaperType", "vfaLayerHeight", "nozzleBasedResize", "pass",
+// "linear", "topPattern", "filament"}; the settings are `presets` with `keys` = `values`.
+// Returns {"handle", "objects", "settings": {key: value}, "name", "notes": [..]} or {"error"}.
+jstring native_calibration_create(JNIEnv* env, jclass, jstring request_json, jstring presets, jobjectArray keys, jobjectArray values)
+{
+    try {
+        const nlohmann::json r = nlohmann::json::parse(to_std_string(env, request_json));
+        orca::engine::CalibrationRequest request;
+        const auto test = orca::engine::calibration_test(r.value("test", std::string()));
+        if (!test)
+            throw std::invalid_argument("Unknown calibration test: " + r.value("test", std::string()));
+        request.test = *test;
+        request.start = r.value("start", 0.0);
+        request.end = r.value("end", 1.0);
+        request.step = r.value("step", 0.1);
+        request.print_numbers = r.value("printNumbers", false);
+        request.speeds = r.value("speeds", std::vector<double>{});
+        request.accelerations = r.value("accelerations", std::vector<double>{});
+        request.freq_start_x = r.value("freqStartX", 0.0);
+        request.freq_end_x = r.value("freqEndX", 1.0);
+        request.freq_start_y = r.value("freqStartY", 0.0);
+        request.freq_end_y = r.value("freqEndY", 1.0);
+        request.test_model = r.value("testModel", 0);
+        request.shaper_type = r.value("shaperType", std::string());
+        request.vfa_layer_height = r.value("vfaLayerHeight", 0.0);
+        request.nozzle_based_resize = r.value("nozzleBasedResize", true);
+        request.pass = r.value("pass", 1);
+        request.linear = r.value("linear", false);
+        request.top_pattern = r.value("topPattern", std::string("monotonic"));
+        request.filament = r.value("filament", 0);
+        request.presets = json::preset_selection_from_json(to_std_string(env, presets));
+        request.overrides = to_string_map(env, keys, values);
+
+        orca::engine::CalibrationSetup setup;
+        run_on_engine_thread([&] { setup = orca::engine::make_calibration(request, catalog()); });
+        nlohmann::json result = nlohmann::json::parse(json::to_json(setup.project->objects()));
+        result["handle"] = std::to_string(to_handle(setup.project.release()));
+        result["settings"] = setup.settings;
+        result["name"] = setup.name;
+        result["notes"] = setup.notes;
+        return to_jstring(env, result.dump());
+    } catch (const std::exception& e) {
+        return to_jstring(env, json::error_json(e.what()));
+    }
+}
+
 const JNINativeMethod kMethods[] = {
+    {"nativeCalibrationCreate", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;",
+     reinterpret_cast<void*>(native_calibration_create)},
     {"nativeProjectLoad", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(native_project_load)},
     {"nativeProjectObjects", "(J)Ljava/lang/String;", reinterpret_cast<void*>(native_project_objects)},
     {"nativeProjectCenterOn", "(JDD)V", reinterpret_cast<void*>(native_project_center_on)},

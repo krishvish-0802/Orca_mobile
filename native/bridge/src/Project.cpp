@@ -1,5 +1,6 @@
 #include "orca_engine/Project.hpp"
 #include "ProjectImpl.hpp"
+#include "orca_engine/Calibration.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -163,6 +164,38 @@ std::unique_ptr<Project> Project::load(const std::string& path)
         object->ensure_on_bed();
     }
     return project;
+}
+
+std::unique_ptr<Project> Project::adopt(Slic3r::Model&& model, const std::string& name, const std::vector<int>& plates)
+{
+    if (model.objects.empty())
+        throw std::runtime_error("The project has no objects");
+    std::unique_ptr<Project> project(new Project());
+    Impl& impl = *project->m_impl;
+    impl.source_path = name;
+    impl.model = std::move(model);
+    int last = 0;
+    for (int plate : plates)
+        last = std::max(last, plate);
+    impl.plates.assign(std::size_t(last) + 1, Impl::Plate{});
+    for (std::size_t i = 0; i < impl.model.objects.size(); ++i) {
+        const std::size_t plate = i < plates.size() ? std::size_t(std::max(plates[i], 0)) : 0;
+        for (const Slic3r::ModelInstance* instance : impl.model.objects[i]->instances)
+            impl.plate_by_instance[instance->id().id] = plate;
+    }
+    return project;
+}
+
+std::shared_ptr<const ProjectCalibration> Project::calibration() const
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    return m_impl->calibration;
+}
+
+void Project::set_calibration(std::shared_ptr<const ProjectCalibration> calibration)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->calibration = std::move(calibration);
 }
 
 const std::string& Project::source_path() const { return m_impl->source_path; }

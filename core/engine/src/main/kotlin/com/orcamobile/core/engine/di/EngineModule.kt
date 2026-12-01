@@ -1,5 +1,6 @@
 package com.orcamobile.core.engine.di
 
+import com.orcamobile.core.domain.calibration.CalibrationEngine
 import com.orcamobile.core.domain.engine.ConfigOptionCatalog
 import com.orcamobile.core.domain.engine.PresetCatalog
 import com.orcamobile.core.domain.engine.SlicingEngine
@@ -11,6 +12,7 @@ import com.orcamobile.core.domain.project.ObjectTools
 import com.orcamobile.core.domain.project.PlateEditor
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.TextureTools
+import com.orcamobile.core.engine.NativeCalibrationEngine
 import com.orcamobile.core.engine.NativeConfigOptionCatalog
 import com.orcamobile.core.engine.NativeGCodePreviewRepository
 import com.orcamobile.core.engine.NativeMeshEditor
@@ -40,6 +42,9 @@ internal interface EngineModule {
 
     @Binds
     fun projects(impl: NativeProjectRepository): ProjectRepository
+
+    @Binds
+    fun calibration(impl: NativeCalibrationEngine): CalibrationEngine
 
     @Binds
     fun plateEditor(impl: NativePlateEditor): PlateEditor

@@ -40,6 +40,12 @@ internal object NativeEngine {
 
     @JvmStatic external fun nativeProjectObjects(handle: Long): String
 
+    /**
+     * A calibration test as a new project: `{"handle","objects","settings":{..},"name","notes":[..]}`
+     * or `{"error"}`. [request] is the test's parameters; the settings are [presets] with [keys] = [values].
+     */
+    @JvmStatic external fun nativeCalibrationCreate(request: String, presets: String, keys: Array<String>, values: Array<String>): String
+
     /** Undo history: [action] 0 records, 1 undoes, 2 redoes; `{"changed","canUndo","canRedo","objects"}` or `{"error"}`. */
     @JvmStatic external fun nativeProjectHistory(handle: Long, action: Int): String
 
