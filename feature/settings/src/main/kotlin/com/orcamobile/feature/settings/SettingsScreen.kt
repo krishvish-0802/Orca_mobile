@@ -217,7 +217,13 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
                                 }
                                 SectionHeader(group.title)
                             }
-                            ListGroup(items = group.rows) { row -> SettingRowItem(row, onIntent, onOpen = { editing = row.option.key }) }
+                            // Rows sharing a desktop line sit under its label, as the desktop shows them side by side.
+                            for (chunk in group.rows.chunkedByLine()) {
+                                chunk.first().line?.let { line ->
+                                    Text(line, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                                }
+                                ListGroup(items = chunk) { row -> SettingRowItem(row, onIntent, onOpen = { editing = row.option.key }) }
+                            }
                         }
                     }
                 }
@@ -425,6 +431,7 @@ private fun SettingSheet(row: SettingRow, onIntent: (SettingsIntent) -> Unit, on
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            row.line?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             Text(option.fullLabel, style = MaterialTheme.typography.headlineSmall)
             if (option.tooltip.isNotBlank()) {
                 Text(option.tooltip, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -559,4 +566,14 @@ private fun modeLabel(mode: OptionMode) = when (mode) {
     OptionMode.SIMPLE -> R.string.settings_mode_simple
     OptionMode.ADVANCED -> R.string.settings_mode_advanced
     else -> R.string.settings_mode_expert
+}
+
+/** Consecutive rows of one desktop line together; rows on lines of their own run together too. */
+internal fun List<SettingRow>.chunkedByLine(): List<List<SettingRow>> {
+    val chunks = mutableListOf<MutableList<SettingRow>>()
+    for (row in this) {
+        val last = chunks.lastOrNull()
+        if (last != null && last.first().line == row.line) last += row else chunks += mutableListOf(row)
+    }
+    return chunks
 }

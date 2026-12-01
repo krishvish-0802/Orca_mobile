@@ -228,7 +228,7 @@ class SettingsViewModelTest {
     @Test
     fun `shows the desktop pages, with options the layout misses on an Other page`() {
         val vm = viewModel()
-        assertEquals(listOf("Quality", "Strength", "Other"), vm.state.value.pages.map { it.title })
+        assertEquals(listOf("Quality", "Strength", "More"), vm.state.value.pages.map { it.title })
 
         vm.onIntent(SettingsIntent.SelectPage(2))
         assertEquals(listOf("ironing_expansion"), vm.state.value.page?.groups?.single()?.rows?.map { it.option.key })
