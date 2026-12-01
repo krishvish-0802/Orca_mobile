@@ -23,9 +23,9 @@ class Project;
 
 // What a calibration test needs at slicing time, kept with its project.
 struct ProjectCalibration {
+    // Kept here for as long as the project: libslic3r's CalibPressureAdvancePattern
+    // holds its parameters by reference, so it is made from these when slicing.
     Slic3r::Calib_Params params;
-    // The pressure advance pattern test: its lines are G-code the pattern writes per layer.
-    std::shared_ptr<const Slic3r::CalibPressureAdvancePattern> pa_pattern;
     bool is_bbl_machine = false;
 };
 

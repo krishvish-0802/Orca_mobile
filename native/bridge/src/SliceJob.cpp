@@ -120,9 +120,11 @@ namespace {
 // pressure advance pattern's lines, per layer, as the plate's custom G-code.
 void add_calibration(Slic3r::Model& model, const Slic3r::DynamicPrintConfig& config, const ProjectCalibration& calibration)
 {
-    if (!calibration.pa_pattern || model.objects.empty())
+    if (calibration.params.mode != Slic3r::CalibMode::Calib_PA_Pattern || model.objects.empty())
         return;
-    Slic3r::CalibPressureAdvancePattern pattern(*calibration.pa_pattern);
+    // From the calibration's own parameters, which outlive the slice (the pattern keeps a reference).
+    Slic3r::CalibPressureAdvancePattern pattern(calibration.params, config, calibration.is_bbl_machine, *model.objects.front(),
+                                                Slic3r::Vec3d::Zero());
     std::vector<Slic3r::CustomGCode::Info> per_test;
     for (const Slic3r::ModelObject* object : model.objects)
         per_test.push_back(pattern.generate_custom_gcodes(config, calibration.is_bbl_machine, *object, Slic3r::Vec3d::Zero()));

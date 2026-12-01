@@ -312,7 +312,6 @@ void check_range(const CalibrationRequest& r)
 
 struct Built {
     Model model;
-    std::shared_ptr<CalibPressureAdvancePattern> pattern;
     // Plate of each object (by index), for a test spread over several plates.
     std::vector<int> plates;
     std::optional<Calib_Params> params;
@@ -399,7 +398,8 @@ void pa_pattern(Settings& s, const Calib_Params& params, bool is_bbl, Built& out
     cube->instances.front()->set_offset(Vec3d(bed.center().x(), bed.center().y(), 0));
     cube->ensure_on_bed();
 
-    auto pattern = std::make_shared<CalibPressureAdvancePattern>(params, s.config, is_bbl, *cube, Vec3d::Zero());
+    // Holds [params] by reference: only for placing the tests, while they live.
+    auto pattern = std::make_unique<CalibPressureAdvancePattern>(params, s.config, is_bbl, *cube, Vec3d::Zero());
 
     // Arrange one pattern-sized footprint per test (speeds × accelerations) to find where each goes.
     BoundingBoxf3 box = cube->raw_bounding_box();
@@ -434,7 +434,6 @@ void pa_pattern(Settings& s, const Calib_Params& params, bool is_bbl, Built& out
         object->ensure_on_bed();
         out.plates.push_back(std::max(item.bed_idx, 0));
     }
-    out.pattern = pattern;
 }
 
 void pa_tower(Settings& s, const Calib_Params& params, Built& out)
@@ -1083,7 +1082,6 @@ CalibrationSetup make_calibration(const CalibrationRequest& request, PresetCatal
     if (params) {
         auto calibration = std::make_shared<ProjectCalibration>();
         calibration->params = *params;
-        calibration->pa_pattern = out.pattern;
         calibration->is_bbl_machine = is_bbl;
         setup.project->set_calibration(calibration);
     }

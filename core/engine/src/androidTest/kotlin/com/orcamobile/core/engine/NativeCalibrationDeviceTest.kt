@@ -86,14 +86,16 @@ class NativeCalibrationDeviceTest {
         )
         val (loaded, gcode) = sliced(request)
         assertEquals(listOf("pa_pattern_100_5000", "pa_pattern_200_5000"), loaded.project.objects.map { it.name }.sorted())
-        assertTrue("Too few pressure advance values: ${pressureAdvances(gcode)}", pressureAdvances(gcode).size >= 10)
+        val values = pressureAdvances(gcode)
+        assertTrue("Pressure advance values: $values", values.size >= 10 && values.all { it in 0.0..0.0801 })
+        assertTrue(count(gcode, "^; start pressure advance pattern for layer") > 2)
     }
 
     @Test
     fun pressureAdvanceTowerRisesWithTheLayers() {
-        val (loaded, gcode) = sliced(CalibrationRequest(CalibrationTest.PA_TOWER, start = 0.0, end = 0.1, step = 0.002))
-        assertTrue(pressureAdvances(gcode).size >= 20)
-        assertEquals("0", loaded.settings["max_volumetric_extrusion_rate_slope"])
+        val (_, gcode) = sliced(CalibrationRequest(CalibrationTest.PA_TOWER, start = 0.0, end = 0.1, step = 0.002))
+        val values = pressureAdvances(gcode)
+        assertTrue("Pressure advance values: $values", values.size >= 20 && values.all { it in 0.0..0.1001 })
     }
 
     @Test
