@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.orcamobile.feature.calibration.CalibrationRoute
 import com.orcamobile.feature.devices.DEVICES_PRINTER_ARG
 import com.orcamobile.feature.devices.EditPrinterRoute
 import com.orcamobile.feature.devices.PrinterRoute
@@ -33,6 +34,7 @@ private object Routes {
     const val PRINTER = "printers/{$DEVICES_PRINTER_ARG}"
     const val ADD_PRINTER = "printers/add"
     const val EDIT_PRINTER = "printers/edit/{$DEVICES_PRINTER_ARG}"
+    const val CALIBRATION = "calibration"
 
     fun printer(id: String) = "printers/${Uri.encode(id)}"
 
@@ -65,6 +67,14 @@ fun OrcaNavHost() {
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSetup = { navController.navigate(Routes.SETUP) { launchSingleTop = true } },
                 onOpenPrinters = { navController.navigate(Routes.PRINTERS) },
+                onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
+            )
+        }
+        composable(Routes.CALIBRATION) {
+            CalibrationRoute(
+                onBack = { navController.popBackStack() },
+                onOpenPlate = { path -> navController.navigate(Routes.prepare(path)) },
+                onSavePresets = { navController.navigate(Routes.SAVE_PRESETS) },
             )
         }
         composable(Routes.PRINTERS) {

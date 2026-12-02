@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace Slic3r { class Model; class ModelInstance; class DynamicPrintConfig; }
+namespace orca::engine { struct ProjectCalibration; }
 
 namespace orca::engine {
 
@@ -155,6 +156,9 @@ public:
     // Loads `path`. Throws std::runtime_error if the file cannot be read or holds
     // no printable object.
     static std::unique_ptr<Project> load(const std::string& path);
+    // A project of [model] as built (a calibration test), named [name]; object i
+    // goes on plate plates[i] (the first plate for those not listed).
+    static std::unique_ptr<Project> adopt(Slic3r::Model&& model, const std::string& name, const std::vector<int>& plates = {});
     ~Project();
     Project(const Project&) = delete;
     Project& operator=(const Project&) = delete;
@@ -309,6 +313,10 @@ public:
     // The settings the project file was saved with (a desktop .3mf's), into
     // `out`; false when it had none.
     bool loaded_settings(Slic3r::DynamicPrintConfig& out) const;
+
+    // The calibration test the project is, if it is one: what its slice needs.
+    std::shared_ptr<const ProjectCalibration> calibration() const;
+    void set_calibration(std::shared_ptr<const ProjectCalibration> calibration);
 
     // A snapshot of the model, for the slicing pipeline inside the bridge.
     Slic3r::Model model_copy() const;

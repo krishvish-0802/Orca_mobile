@@ -6,6 +6,7 @@ add_library(orca_engine_core STATIC
     src/ConfigBuilder.hpp
     src/ConfigOptions.cpp
     src/ConfigValues.hpp
+    src/Calibration.cpp
     src/CutTool.cpp
     src/EmbossTool.cpp
     src/TextureTool.cpp

@@ -16,6 +16,7 @@ import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
+import com.orcamobile.core.domain.project.OpenedProjects
 import com.orcamobile.core.domain.project.ProjectDocuments
 import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.project.SaveProjectUseCase
@@ -64,6 +65,7 @@ import javax.inject.Inject
 class PrepareViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val projects: ProjectRepository,
+    private val opened: OpenedProjects,
     private val printSettings: PrintSettingsRepository,
     private val previews: GCodePreviewRepository,
     private val presets: PresetCatalog,
@@ -498,10 +500,17 @@ class PrepareViewModel @Inject constructor(
             return
         }
         val bed = _state.value.bed ?: DEFAULT_BED
-        projects.load(modelPath).fold(
+        // A project built in the engine (a calibration test) comes placed as it was built.
+        val built = opened.take(modelPath)
+        val loaded = when {
+            built != null -> Result.success(built)
+            opened.isOffered(modelPath) -> Result.failure(IllegalStateException("The test is no longer loaded: start it again"))
+            else -> projects.load(modelPath)
+        }
+        loaded.fold(
             { project ->
                 // A project keeps its places, as the desktop opens one; a model goes in the middle.
-                if (!modelPath.endsWith(".3mf", ignoreCase = true)) {
+                if (built == null && !modelPath.endsWith(".3mf", ignoreCase = true)) {
                     val (x, y) = bed.center
                     projects.centerOn(project.id, x, y)
                 }

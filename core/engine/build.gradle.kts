@@ -75,7 +75,7 @@ val packEngineResources = tasks.register<PackEngineResourcesTask>("packEngineRes
     resourcesRoot.set(rootProject.layout.projectDirectory.dir("third_party/OrcaSlicer/resources"))
     // flush/: the purge volumes between filament colours (FlushVolPredictor).
     // textures/displacement/: the texture library of the Texture tool.
-    includes.set(listOf("profiles/**/*.json", "flush/*.txt", "textures/displacement/*.png"))
+    includes.set(listOf("profiles/**/*.json", "flush/*.txt", "textures/displacement/*.png", "calib/**/*.drc", "calib/**/*.3mf"))
     outputDir.set(layout.buildDirectory.dir("generated/engineResources"))
 }
 

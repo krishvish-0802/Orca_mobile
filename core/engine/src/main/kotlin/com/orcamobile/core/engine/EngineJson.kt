@@ -4,6 +4,8 @@ import com.orcamobile.core.model.ArrangeOptions
 import com.orcamobile.core.model.Axes
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.BedShape
+import com.orcamobile.core.model.CalibrationPrinter
+import com.orcamobile.core.model.CalibrationRequest
 import com.orcamobile.core.model.CompatiblePresets
 import com.orcamobile.core.model.ConfigOption
 import com.orcamobile.core.model.EngineInfo
@@ -37,6 +39,8 @@ import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.model.WipeTower
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -119,10 +123,47 @@ internal object EngineJson {
     /** A loaded project: its native handle and objects. */
     data class LoadedProject(val handle: Long, val objects: List<ModelObjectInfo>)
 
+    data class CalibrationLoaded(val project: LoadedProject, val settings: Map<String, String>, val name: String, val notes: List<String>)
+
     fun loadedProject(payload: String): Result<LoadedProject> = decodeOrError(payload) { element ->
         val dto = json.decodeFromJsonElement(LoadedProjectDto.serializer(), element)
         LoadedProject(dto.handle.toLong(), dto.objects.map { it.toModel() })
     }
+
+    /** A calibration test's project and the settings it changes (native_calibration_create). */
+    fun calibration(payload: String): Result<CalibrationLoaded> = decodeOrError(payload) { element ->
+        val dto = json.decodeFromJsonElement(CalibrationDto.serializer(), element)
+        CalibrationLoaded(LoadedProject(dto.handle.toLong(), dto.objects.map { it.toModel() }), dto.settings, dto.name, dto.notes)
+    }
+
+    fun calibrationPrinter(payload: String): Result<CalibrationPrinter> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(CalibrationPrinterDto.serializer(), element).let {
+            CalibrationPrinter(it.gcodeFlavor, it.junctionDeviation, it.oneFrequencyRange, it.shaperTypes, it.temperatureStart, it.temperatureEnd)
+        }
+    }
+
+    fun stringMap(payload: String): Result<Map<String, String>> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(MapSerializer(String.serializer(), String.serializer()), element)
+    }
+
+    fun calibrationChanges(payload: String): Result<Map<String, String>> = decodeOrError(payload) { element ->
+        json.decodeFromJsonElement(ChangesDto.serializer(), element).changes
+    }
+
+    fun encodeStringMap(values: Map<String, String>): String = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), values)
+
+    /** The request as native_calibration_create reads it. */
+    fun encodeCalibration(request: CalibrationRequest): String = json.encodeToString(
+        CalibrationRequestDto.serializer(),
+        CalibrationRequestDto(
+            test = request.test.wire, start = request.start, end = request.end, step = request.step,
+            printNumbers = request.printNumbers, speeds = request.speeds, accelerations = request.accelerations,
+            freqStartX = request.freqStartX, freqEndX = request.freqEndX, freqStartY = request.freqStartY, freqEndY = request.freqEndY,
+            testModel = request.testModel, shaperType = request.shaperType, vfaLayerHeight = request.vfaLayerHeight,
+            nozzleBasedResize = request.nozzleBasedResize, autoAdjust = request.autoAdjust, pass = request.pass, linear = request.linear,
+            topPattern = request.topPattern, filament = request.filament,
+        ),
+    )
 
     fun projectObjects(payload: String): Result<List<ModelObjectInfo>> = decodeOrError(payload) { element ->
         json.decodeFromJsonElement(ObjectsDto.serializer(), element).objects.map { it.toModel() }
@@ -428,6 +469,52 @@ internal object EngineJson {
 
     @Serializable
     private data class LoadedProjectDto(val handle: String, val objects: List<ObjectDto>)
+
+    @Serializable
+    private data class CalibrationDto(
+        val handle: String,
+        val objects: List<ObjectDto>,
+        val settings: Map<String, String> = emptyMap(),
+        val name: String = "",
+        val notes: List<String> = emptyList(),
+    )
+
+    @Serializable
+    private data class ChangesDto(val changes: Map<String, String> = emptyMap())
+
+    @Serializable
+    private data class CalibrationPrinterDto(
+        val gcodeFlavor: String,
+        val junctionDeviation: Boolean,
+        val oneFrequencyRange: Boolean,
+        val shaperTypes: List<String>,
+        val temperatureStart: Int,
+        val temperatureEnd: Int,
+    )
+
+    @Serializable
+    private data class CalibrationRequestDto(
+        val test: String,
+        val start: Double,
+        val end: Double,
+        val step: Double,
+        val printNumbers: Boolean,
+        val speeds: List<Double>,
+        val accelerations: List<Double>,
+        val freqStartX: Double,
+        val freqEndX: Double,
+        val freqStartY: Double,
+        val freqEndY: Double,
+        val testModel: Int,
+        val shaperType: String,
+        val vfaLayerHeight: Double,
+        val nozzleBasedResize: Boolean,
+        val autoAdjust: Boolean,
+        val pass: Int,
+        val linear: Boolean,
+        val topPattern: String,
+        val filament: Int,
+    )
 
     @Serializable
     private data class OptionDto(

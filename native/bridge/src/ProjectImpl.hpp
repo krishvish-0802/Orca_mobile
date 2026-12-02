@@ -67,6 +67,9 @@ struct Project::Impl {
     // The settings a desktop project file was saved with (its project_settings.config), when it had them.
     std::optional<Slic3r::DynamicPrintConfig> loaded_settings;
 
+    // What a calibration test's slice needs, for a project that is one.
+    std::shared_ptr<const ProjectCalibration> calibration;
+
     std::size_t plate_of(const Slic3r::ModelInstance& instance) const
     {
         auto [it, added] = plate_by_instance.try_emplace(instance.id().id, current_plate);

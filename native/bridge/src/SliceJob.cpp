@@ -1,4 +1,5 @@
 #include "orca_engine/SliceJob.hpp"
+#include "orca_engine/Calibration.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -115,8 +116,30 @@ SliceStatistics collect_statistics(const Slic3r::Print& print, const Slic3r::GCo
 namespace {
 
 // The common pipeline: config, apply, validate, process, export.
+// A calibration test's own G-code (Plater::_calib_pa_pattern_gen_gcode): each
+// pressure advance pattern's lines, per layer, as the plate's custom G-code.
+void add_calibration(Slic3r::Model& model, const Slic3r::DynamicPrintConfig& config, const ProjectCalibration& calibration)
+{
+    if (calibration.params.mode != Slic3r::CalibMode::Calib_PA_Pattern || model.objects.empty())
+        return;
+    // From the calibration's own parameters, which outlive the slice (the pattern keeps a reference).
+    Slic3r::CalibPressureAdvancePattern pattern(calibration.params, config, calibration.is_bbl_machine, *model.objects.front(),
+                                                Slic3r::Vec3d::Zero());
+    std::vector<Slic3r::CustomGCode::Info> per_test;
+    for (const Slic3r::ModelObject* object : model.objects)
+        per_test.push_back(pattern.generate_custom_gcodes(config, calibration.is_bbl_machine, *object, Slic3r::Vec3d::Zero()));
+    model.curr_plate_index = 0;
+    Slic3r::CustomGCode::Info& plate = model.plates_custom_gcodes[0];
+    plate = std::move(per_test.front());
+    for (std::size_t layer = 0; layer < plate.gcodes.size(); ++layer)
+        for (std::size_t test = 1; test < per_test.size(); ++test)
+            if (layer < per_test[test].gcodes.size())
+                plate.gcodes[layer].extra += per_test[test].gcodes[layer].extra;
+}
+
 SliceOutcome slice_model(Slic3r::Model& model, bool center_on_bed, const SliceRequest& request,
-                         ProgressSink& progress, CancelToken& cancel, PresetCatalog* catalog)
+                         ProgressSink& progress, CancelToken& cancel, PresetCatalog* catalog,
+                         const ProjectCalibration* calibration = nullptr)
 {
     SliceOutcome outcome;
     // Outside the try: the errors name the objects through it.
@@ -133,6 +156,10 @@ SliceOutcome slice_model(Slic3r::Model& model, bool center_on_bed, const SliceRe
         });
         SliceJobAccess::ScopedAttach attached(cancel, print);
 
+        if (calibration != nullptr) {
+            add_calibration(model, config, *calibration);
+            print.set_calib_params(calibration->params);
+        }
         print.apply(model, config);
         std::vector<Slic3r::StringObjectException> warnings;
         const Slic3r::StringObjectException error = print.validate(&warnings);
@@ -220,7 +247,8 @@ SliceOutcome run_slice(const Project& project, const SliceRequest& request, Prog
     } catch (const std::exception&) {
         // slice_model() reports a config that does not resolve.
     }
-    return slice_model(model, false, plate_request, progress, cancel, catalog);
+    const std::shared_ptr<const ProjectCalibration> calibration = project.calibration();
+    return slice_model(model, false, plate_request, progress, cancel, catalog, calibration.get());
 }
 
 } // namespace orca::engine
