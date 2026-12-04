@@ -21,9 +21,11 @@ object ModelLinks {
             ?: return null
         // The address comes percent-encoded (once, sometimes twice), or as it is.
         var url = rest.trim()
-        repeat(2) { if (!url.startsWith("http", ignoreCase = true)) url = decode(url) }
-        return url.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+        repeat(2) { if (!isWeb(url)) url = decode(url) }
+        return url.takeIf(::isWeb)
     }
+
+    private fun isWeb(url: String) = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
     private fun decode(text: String): String = runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
 }
@@ -54,9 +56,10 @@ object ModelFiles {
 
     /** The last path segment of [url], decoded, or null. */
     fun nameFromUrl(url: String): String? {
-        val path = url.substringBefore('?').substringBefore('#').trimEnd('/')
-        val last = path.substringAfterLast('/', "")
-        if (last.isBlank() || "://" in last) return null
+        // The path only: after the scheme and host, before the query.
+        val path = url.substringBefore('?').substringBefore('#').substringAfter("://", "").substringAfter('/', "").trimEnd('/')
+        val last = path.substringAfterLast('/')
+        if (last.isBlank()) return null
         return clean(runCatching { URLDecoder.decode(last.replace("+", "%2B"), "UTF-8") }.getOrDefault(last))
     }
 
