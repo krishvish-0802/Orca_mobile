@@ -122,17 +122,18 @@ class NativeCalibrationDeviceTest {
     @Test
     fun theGcodeCarriesThePrinterProfilesPictures() {
         val (_, gcode) = sliced(CalibrationRequest(CalibrationTest.TEMPERATURE_TOWER, start = 230.0, end = 190.0, step = 5.0))
-        // The Centauri Carbon profile asks for 320×320 and 160×160 PNGs.
-        for (size in listOf(320, 160)) {
-            val block = Regex("""^; thumbnail begin ${size}x$size \d+\n((?:; .*\n)+?); thumbnail end""", RegexOption.MULTILINE).find(gcode)
-            assertTrue("No ${size}px picture", block != null)
-            val png = Base64.decode(block!!.groupValues[1].lines().joinToString("") { it.removePrefix("; ") }, Base64.DEFAULT)
+        // As the profile asks: the Centauri Carbon's is one 144×144 PNG.
+        val blocks = Regex("""^; thumbnail begin (\d+)x(\d+) \d+\n((?:; .*\n)+?); thumbnail end""", RegexOption.MULTILINE).findAll(gcode).toList()
+        assertEquals(listOf(144 to 144), blocks.map { it.groupValues[1].toInt() to it.groupValues[2].toInt() })
+        for (block in blocks) {
+            val size = block.groupValues[1].toInt()
+            val png = Base64.decode(block.groupValues[3].lines().joinToString("") { it.removePrefix("; ") }, Base64.DEFAULT)
             val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
             assertEquals(size, bitmap.width)
             // A transparent background, the tower drawn on it.
             assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
-            val opaque = (0 until size step 4).sumOf { y -> (0 until size step 4).count { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 } }
-            assertTrue("The model covers $opaque samples", opaque > size * size / 16 / 20)
+            val opaque = (0 until size step 2).sumOf { y -> (0 until size step 2).count { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 } }
+            assertTrue("The model covers $opaque samples", opaque > size * size / 4 / 20)
         }
     }
 
