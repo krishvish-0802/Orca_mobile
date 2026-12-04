@@ -22,10 +22,10 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
 
 /**
  * Elegoo Centauri Carbon over ElegooLink, as desktop OrcaSlicer's
@@ -101,16 +101,13 @@ internal class ElegooLinkClient(
     }
 
     private suspend fun uploadPart(part: ByteArray, md5: String, uuid: String, name: String, offset: Long, total: Long) {
-        val form = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("Check", "1")
-            .addFormDataPart("S-File-MD5", md5)
-            .addFormDataPart("Offset", offset.toString())
-            .addFormDataPart("Uuid", uuid)
-            .addFormDataPart("TotalSize", total.toString())
-            .addFormDataPart("File", name, part.toRequestBody(OCTET_STREAM))
-            .build()
-        val request = Request.Builder().url(baseUrl.resolve("uploadFile/upload")!!).apiKey(apiKey).post(form).build()
+        val form = CurlForm(
+            fields = listOf("Check" to "1", "S-File-MD5" to md5, "Offset" to offset.toString(), "Uuid" to uuid, "TotalSize" to total.toString()),
+            fileField = "File",
+            fileName = name,
+            file = part,
+        )
+        val request = Request.Builder().url(baseUrl.resolve("uploadFile/upload")!!).apiKey(apiKey).header("Accept", "*/*").post(form).build()
         val body = uploads.newCall(request).await().bodyOrThrow()
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: throw IOException("The printer's upload answer could not be read: ${body.take(200)}")
@@ -139,6 +136,48 @@ internal class ElegooLinkClient(
         )
     }
 
+    /**
+     * multipart/form-data laid out as libcurl's form (desktop OrcaSlicer's upload)
+     * writes it: each part's Content-Disposition, the file's Content-Type, nothing
+     * else. OkHttp's MultipartBody also gives every part a Content-Length header,
+     * which the printer may take as part of the data.
+     */
+    internal class CurlForm(
+        private val fields: List<Pair<String, String>>,
+        private val fileField: String,
+        private val fileName: String,
+        private val file: ByteArray,
+        private val boundary: String = "------------------------" + UUID.randomUUID().toString().replace("-", "").take(24),
+    ) : RequestBody() {
+        private val head: ByteArray = buildString {
+            for ((name, value) in fields) {
+                append("--").append(boundary).append(CRLF)
+                append("Content-Disposition: form-data; name=\"").append(name).append('"').append(CRLF)
+                append(CRLF).append(value).append(CRLF)
+            }
+            append("--").append(boundary).append(CRLF)
+            append("Content-Disposition: form-data; name=\"").append(fileField).append("\"; filename=\"")
+                .append(fileName.replace("\"", "%22")).append('"').append(CRLF)
+            append("Content-Type: application/octet-stream").append(CRLF)
+            append(CRLF)
+        }.toByteArray(Charsets.UTF_8)
+        private val tail: ByteArray = "$CRLF--$boundary--$CRLF".toByteArray(Charsets.UTF_8)
+
+        override fun contentType() = "multipart/form-data; boundary=$boundary".toMediaType()
+
+        override fun contentLength() = (head.size + file.size + tail.size).toLong()
+
+        override fun writeTo(sink: BufferedSink) {
+            sink.write(head)
+            sink.write(file)
+            sink.write(tail)
+        }
+
+        private companion object {
+            const val CRLF = "\r\n"
+        }
+    }
+
     /** The printer answered a part with an error: not worth checking whether the file arrived. */
     private class UploadRefused(message: String) : IOException(message)
 
@@ -152,7 +191,6 @@ internal class ElegooLinkClient(
         /** A part's answer, the last's included (the printer checks the whole file then). */
         const val PART_ANSWER_MILLIS = 10 * 60_000L
         private const val SUCCESS_CODE = "000000"
-        private val OCTET_STREAM = "application/octet-stream".toMediaType()
 
         /** Upper-case hex, as the printer compares it. */
         fun md5Hex(file: File): String {

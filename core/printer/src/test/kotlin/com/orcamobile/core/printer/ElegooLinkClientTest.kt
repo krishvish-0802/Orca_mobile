@@ -94,6 +94,32 @@ class ElegooLinkClientTest {
     }
 
     @Test
+    fun `each part is laid out as desktop OrcaSlicer's curl form, the file's bytes untouched`() = runBlocking {
+        val file = gcode(ElegooLinkClient.PART_BYTES + 300)
+        repeat(2) { server.enqueue(uploadOk) }
+        client().upload(file.path, "Square pattern-Vase.gcode", startPrint = false).getOrThrow()
+
+        val bytes = file.readBytes()
+        listOf(0 until ElegooLinkClient.PART_BYTES, ElegooLinkClient.PART_BYTES until bytes.size).forEach { range ->
+            val request = server.takeRequest()
+            val boundary = request.getHeader("Content-Type").orEmpty().substringAfter("multipart/form-data; boundary=")
+            assertTrue(boundary.isNotEmpty())
+            val body = request.body.readByteArray()
+            val text = String(body, Charsets.ISO_8859_1)
+            // No per-part headers but the disposition and the file's type.
+            assertTrue("Content-Length" !in text.substringBefore("Content-Type: application/octet-stream"))
+            val fileHead = "Content-Disposition: form-data; name=\"File\"; filename=\"Square pattern-Vase.gcode\"\r\n" +
+                "Content-Type: application/octet-stream\r\n\r\n"
+            val start = text.indexOf(fileHead) + fileHead.length
+            val end = text.lastIndexOf("\r\n--$boundary--\r\n")
+            assertTrue(start > fileHead.length && end == body.size - "\r\n--$boundary--\r\n".length)
+            assertTrue(body.copyOfRange(start, end).contentEquals(bytes.copyOfRange(range.first, range.last + 1)))
+            assertTrue(text.startsWith("--$boundary\r\nContent-Disposition: form-data; name=\"Check\"\r\n\r\n1\r\n"))
+            assertEquals(body.size.toLong(), request.getHeader("Content-Length")?.toLong())
+        }
+    }
+
+    @Test
     fun `reports what the printer says when it refuses a part`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"code":"111111","messages":[{"field":"File","message":"No space"}]}"""))
         val error = client().upload(gcode(100).path, "cube.gcode", startPrint = false).exceptionOrNull()
