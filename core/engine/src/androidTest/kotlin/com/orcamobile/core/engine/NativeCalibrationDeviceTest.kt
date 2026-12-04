@@ -1,5 +1,8 @@
 package com.orcamobile.core.engine
 
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orcamobile.core.engine.jni.NativeEngine
@@ -114,6 +117,23 @@ class NativeCalibrationDeviceTest {
         val temperatures = Regex("""^M104 S(\d+)""", RegexOption.MULTILINE).findAll(gcode).map { it.groupValues[1].toInt() }.toSet()
         assertTrue("Temperatures: $temperatures", temperatures.containsAll(listOf(230, 210, 190)))
         assertEquals("230", loaded.settings["nozzle_temperature"])
+    }
+
+    @Test
+    fun theGcodeCarriesThePrinterProfilesPictures() {
+        val (_, gcode) = sliced(CalibrationRequest(CalibrationTest.TEMPERATURE_TOWER, start = 230.0, end = 190.0, step = 5.0))
+        // The Centauri Carbon profile asks for 320×320 and 160×160 PNGs.
+        for (size in listOf(320, 160)) {
+            val block = Regex("""^; thumbnail begin ${size}x$size \d+\n((?:; .*\n)+?); thumbnail end""", RegexOption.MULTILINE).find(gcode)
+            assertTrue("No ${size}px picture", block != null)
+            val png = Base64.decode(block!!.groupValues[1].lines().joinToString("") { it.removePrefix("; ") }, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
+            assertEquals(size, bitmap.width)
+            // A transparent background, the tower drawn on it.
+            assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
+            val opaque = (0 until size step 4).sumOf { y -> (0 until size step 4).count { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 } }
+            assertTrue("The model covers $opaque samples", opaque > size * size / 16 / 20)
+        }
     }
 
     @Test
