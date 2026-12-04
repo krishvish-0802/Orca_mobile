@@ -2,6 +2,7 @@ package com.orcamobile.app.navigation
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -12,6 +13,7 @@ import com.orcamobile.feature.devices.DEVICES_PRINTER_ARG
 import com.orcamobile.feature.devices.EditPrinterRoute
 import com.orcamobile.feature.devices.PrinterRoute
 import com.orcamobile.feature.devices.PrintersRoute
+import com.orcamobile.feature.discover.DiscoverRoute
 import com.orcamobile.feature.home.HomeRoute
 import com.orcamobile.feature.prepare.PREPARE_MODEL_PATH_ARG
 import com.orcamobile.feature.prepare.PrepareRoute
@@ -35,6 +37,11 @@ private object Routes {
     const val ADD_PRINTER = "printers/add"
     const val EDIT_PRINTER = "printers/edit/{$DEVICES_PRINTER_ARG}"
     const val CALIBRATION = "calibration"
+    const val DISCOVER_ARG = "link"
+    const val DISCOVER = "discover?$DISCOVER_ARG={$DISCOVER_ARG}"
+
+    /** MakerWorld and Printables; with [link], an "Open in …" link to download on arrival. */
+    fun discover(link: String? = null) = if (link == null) "discover" else "discover?$DISCOVER_ARG=${Uri.encode(link)}"
 
     fun printer(id: String) = "printers/${Uri.encode(id)}"
 
@@ -57,9 +64,16 @@ private object Routes {
             "&$SETTINGS_VOLUME_ARG=${volume ?: -1}&$SETTINGS_RANGE_ARG=${range ?: -1}"
 }
 
+/** [link]: an "Open in OrcaSlicer" link the app was opened with, handed to Discover once. */
 @Composable
-fun OrcaNavHost() {
+fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     val navController = rememberNavController()
+    LaunchedEffect(link) {
+        if (link != null) {
+            navController.navigate(Routes.discover(link))
+            onLinkHandled()
+        }
+    }
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             HomeRoute(
@@ -68,6 +82,17 @@ fun OrcaNavHost() {
                 onOpenSetup = { navController.navigate(Routes.SETUP) { launchSingleTop = true } },
                 onOpenPrinters = { navController.navigate(Routes.PRINTERS) },
                 onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
+                onOpenDiscover = { navController.navigate(Routes.discover()) },
+            )
+        }
+        composable(
+            Routes.DISCOVER,
+            arguments = listOf(navArgument(Routes.DISCOVER_ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { entry ->
+            DiscoverRoute(
+                onBack = { navController.popBackStack() },
+                onOpenModel = { path -> navController.navigate(Routes.prepare(path)) },
+                link = entry.arguments?.getString(Routes.DISCOVER_ARG),
             )
         }
         composable(Routes.CALIBRATION) {

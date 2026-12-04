@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,6 +58,7 @@ fun HomeRoute(
     onOpenSetup: () -> Unit,
     onOpenPrinters: () -> Unit = {},
     onOpenCalibration: () -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,6 +87,7 @@ fun HomeRoute(
         onOpenSetup = onOpenSetup,
         onOpenPrinters = onOpenPrinters,
         onOpenCalibration = onOpenCalibration,
+        onOpenDiscover = onOpenDiscover,
     )
 }
 
@@ -105,6 +108,7 @@ fun HomeScreen(
     onOpenSetup: () -> Unit = {},
     onOpenPrinters: () -> Unit = {},
     onOpenCalibration: () -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     Scaffold { padding ->
@@ -120,6 +124,14 @@ fun HomeScreen(
             UpdateCard(state.update, onIntent)
             if (state.engine is EngineUiState.Ready) {
                 StartCard(state, onIntent, onPickModel)
+                ListGroup(items = listOf(Unit)) {
+                    ListRow(
+                        title = stringResource(R.string.home_discover),
+                        supporting = stringResource(R.string.home_discover_description),
+                        leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = onOpenDiscover,
+                    )
+                }
                 PrinterSection(
                     state.printerSetup,
                     onChoose = { choosing = it },

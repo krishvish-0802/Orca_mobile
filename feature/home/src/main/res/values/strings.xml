@@ -30,6 +30,8 @@
     <string name="home_run_setup">Set up printer and filaments</string>
     <string name="home_printers">Printers</string>
     <string name="home_printers_description">Status, camera and controls of your printers</string>
+    <string name="home_discover">Discover models</string>
+    <string name="home_discover_description">MakerWorld and Printables: find a model, open it on the plate</string>
     <string name="home_calibration">Calibration</string>
     <string name="home_calibration_description">Test prints to tune temperature, flow, pressure advance and more</string>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discover_title">Discover</string>
+    <string name="discover_makerworld">MakerWorld</string>
+    <string name="discover_printables">Printables</string>
+    <string name="discover_back">Back</string>
+    <string name="discover_more">More</string>
+    <string name="discover_reload">Reload</string>
+    <string name="discover_home">Site home</string>
+    <string name="discover_open_in_browser">Open in browser</string>
+    <string name="discover_downloading">Downloading %1$s</string>
+    <string name="discover_cancel">Cancel</string>
+    <string name="discover_choose_title">Open from %1$s</string>
+    <string name="discover_choose_hint">The download has several models. Choose one to put on the plate.</string>
+</resources>
