@@ -10,9 +10,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.Closeable
@@ -93,6 +95,29 @@ internal class SdcpSession(http: OkHttpClient, host: String, port: Int) : Closea
         if (ack != ACK_OK) throw IOException("${startPrintError(ack)} (error code $ack)")
     }
 
+    /** The size of [fileName] in the printer's local storage, or null when it isn't there. */
+    suspend fun storedSize(fileName: String): Long? {
+        val connection = withTimeoutOrNull(CONNECT_MILLIS) { opened.receive() }
+        if (connection == null || connection.isFailure) {
+            throw IOException("The printer's file service could not be reached", connection?.exceptionOrNull())
+        }
+        send(command(CMD_FILES) { put("Url", "/local/") })
+        val files = withTimeoutOrNull(FILES_TIMEOUT_MILLIS) {
+            var list: JsonArray? = null
+            while (list == null) {
+                val data = receiveJson()["Data"] as? JsonObject ?: continue
+                if (data["Cmd"]?.jsonPrimitive?.intOrNull != CMD_FILES) continue
+                list = ((data["Data"] as? JsonObject)?.get("FileList") as? JsonArray) ?: JsonArray(emptyList())
+            }
+            list
+        } ?: throw IOException("The printer didn't list its files")
+        return files.firstNotNullOfOrNull { element ->
+            val file = element as? JsonObject ?: return@firstNotNullOfOrNull null
+            val name = file["name"]?.jsonPrimitive?.contentOrNull?.substringAfterLast('/') ?: return@firstNotNullOfOrNull null
+            if (name == fileName) file["usedSize"]?.jsonPrimitive?.longOrNull ?: -1L else null
+        }
+    }
+
     /** Status 8 means the printer is still checking the uploaded file. */
     private suspend fun waitUntilFileChecked(pollMillis: Long) {
         val checked = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
@@ -143,6 +168,7 @@ internal class SdcpSession(http: OkHttpClient, host: String, port: Int) : Closea
     internal companion object {
         const val CMD_GET_STATUS = 0
         const val CMD_START_PRINT = 128
+        const val CMD_FILES = 258
         const val STATUS_CHECKING_FILE = 8
         const val ACK_OK = 0
         private const val NORMAL_CLOSURE = 1000
@@ -150,6 +176,7 @@ internal class SdcpSession(http: OkHttpClient, host: String, port: Int) : Closea
         private const val CONNECT_MILLIS = 10_000L
         private const val CHECK_TIMEOUT_MILLIS = 60_000L
         private const val START_TIMEOUT_MILLIS = 30_000L
+        private const val FILES_TIMEOUT_MILLIS = 15_000L
 
         /** The printer's start-print acknowledgements, worded as desktop OrcaSlicer does. */
         fun startPrintError(ack: Int): String = when (ack) {

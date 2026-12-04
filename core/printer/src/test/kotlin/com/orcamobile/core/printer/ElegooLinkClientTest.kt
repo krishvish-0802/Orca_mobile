@@ -11,21 +11,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.random.Random
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 // runBlocking, not runTest: the WebSocket answers on real threads, and runTest's
 // virtual clock would expire the session's timeouts while it waits for them.
@@ -45,11 +46,12 @@ class ElegooLinkClientTest {
     @After
     fun tearDown() = server.shutdown()
 
-    private fun client() = ElegooLinkClient(
+    private fun client(partAnswerMillis: Long = ElegooLinkClient.PART_ANSWER_MILLIS) = ElegooLinkClient(
         PrintHostConfig(PrintHostType.ELEGOO_LINK, server.hostName + ":" + server.port),
         http,
         sdcpPort = server.port,
         sdcpSettleMillis = 0,
+        partAnswerMillis = partAnswerMillis,
     )
 
     private fun gcode(bytes: Int) = temp.newFile("cube.gcode").apply { writeBytes(Random(7).nextBytes(bytes)) }
@@ -124,13 +126,53 @@ class ElegooLinkClientTest {
         assertTrue(error?.message.orEmpty().startsWith("The printer is busy"), error?.message)
     }
 
+    @Test
+    fun `an unanswered last part whose file arrived whole goes on to print`() = runBlocking {
+        val file = gcode(ElegooLinkClient.PART_BYTES + 500)
+        server.enqueue(uploadOk)
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(MockResponse().withWebSocketUpgrade(FakeSdcpPrinter(0, 0, files = mapOf("other.gcode" to 9L, "cube.gcode" to file.length()))))
+        val printer = FakeSdcpPrinter(checkingRounds = 0, ack = 0)
+        server.enqueue(MockResponse().withWebSocketUpgrade(printer))
+
+        client(partAnswerMillis = 300).upload(file.path, "cube.gcode", startPrint = true).getOrThrow()
+
+        assertEquals("/local/cube.gcode", printer.startRequests.single()["Filename"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `an unanswered last part whose file isn't there says where the upload stopped`() = runBlocking {
+        val file = gcode(ElegooLinkClient.PART_BYTES + 500)
+        server.enqueue(uploadOk)
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        // Only part of it arrived.
+        server.enqueue(MockResponse().withWebSocketUpgrade(FakeSdcpPrinter(0, 0, files = mapOf("cube.gcode" to 1000L))))
+
+        val error = client(partAnswerMillis = 300).upload(file.path, "cube.gcode", startPrint = true).exceptionOrNull()
+
+        assertTrue(error?.message.orEmpty().startsWith("The printer stopped answering the upload at 99%"), error?.message)
+    }
+
+    @Test
+    fun `an unanswered middle part fails without asking the printer`() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val error = client(partAnswerMillis = 300).upload(gcode(ElegooLinkClient.PART_BYTES + 500).path, "cube.gcode", startPrint = false)
+            .exceptionOrNull()
+        assertTrue(error?.message.orEmpty().startsWith("The printer stopped answering the upload at 0%"), error?.message)
+        assertEquals(1, server.requestCount)
+    }
+
     /** A multipart form field's value. */
     private fun field(body: String, name: String): String =
         Regex("name=\"${Regex.escape(name)}\"\\r\\n(?:[^\\r\\n]+\\r\\n)*\\r\\n([^\\r\\n]*)\\r\\n").find(body)?.groupValues?.get(1)
             ?: error("No field $name")
 
     /** The printer's SDCP side: reports "checking file" (8) for [checkingRounds] status requests, then idle. */
-    private class FakeSdcpPrinter(private val checkingRounds: Int, private val ack: Int) : WebSocketListener() {
+    private class FakeSdcpPrinter(
+        private val checkingRounds: Int,
+        private val ack: Int,
+        private val files: Map<String, Long> = emptyMap(),
+    ) : WebSocketListener() {
         @Volatile var statusRequests = 0
         val startRequests = CopyOnWriteArrayList<JsonObject>()
 
@@ -141,6 +183,10 @@ class ElegooLinkClientTest {
                     statusRequests++
                     val status = if (statusRequests <= checkingRounds) 8 else 0
                     webSocket.send("""{"Status":{"CurrentStatus":[$status]},"Topic":"sdcp/status/X"}""")
+                }
+                258 -> {
+                    val list = files.entries.joinToString(",") { (name, size) -> """{"name":"/local/$name","usedSize":$size,"type":1}""" }
+                    webSocket.send("""{"Id":"x","Data":{"Cmd":258,"Data":{"Ack":0,"FileList":[$list]},"RequestID":"r"},"Topic":"sdcp/response/X"}""")
                 }
                 128 -> {
                     startRequests += data.getValue("Data").jsonObject
