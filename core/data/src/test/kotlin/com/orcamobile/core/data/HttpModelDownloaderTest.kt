@@ -48,7 +48,7 @@ class HttpModelDownloaderTest {
     }
 
     @Test
-    fun `a model comes with the browser's session and keeps the name the site gives`() = runBlocking {
+    fun `a model comes with the browser's session and keeps the name the site gives`() = runBlocking<Unit> {
         server.enqueue(MockResponse().setBody("solid cube").setHeader("Content-Disposition", "attachment; filename=\"Cube v2.stl\""))
         val progress = mutableListOf<Long>()
 
@@ -68,7 +68,7 @@ class HttpModelDownloaderTest {
     }
 
     @Test
-    fun `an archive is unpacked to its models, flattened inside its own folder`() = runBlocking {
+    fun `an archive is unpacked to its models, flattened inside its own folder`() = runBlocking<Unit> {
         server.enqueue(
             MockResponse().setBody(zip("vase.stl" to "a", "parts/vase.stl" to "b", "../../escape.3mf" to "c", "notes.txt" to "d", "__MACOSX/._vase.stl" to "e"))
                 .setHeader("Content-Disposition", "attachment; filename=vase_files.zip"),
@@ -78,12 +78,12 @@ class HttpModelDownloaderTest {
 
         val files = result.files.map(::File)
         assertEquals(listOf("vase.stl", "vase (1).stl", "escape.3mf"), files.map { it.name })
-        assertTrue(files.all { it.parentFile.parentFile == folder.root && it.parentFile.name.endsWith("_vase_files") })
+        assertTrue(files.all { it.parentFile?.parentFile == folder.root && it.parentFile.name.endsWith("_vase_files") })
         assertEquals(listOf("a", "b", "c"), files.map { it.readText() })
     }
 
     @Test
-    fun `a 3MF sent without its extension is opened as one`() = runBlocking {
+    fun `a 3MF sent without its extension is opened as one`() = runBlocking<Unit> {
         server.enqueue(MockResponse().setBody(zip("3D/3dmodel.model" to "<model/>", "[Content_Types].xml" to "x")))
         val result = downloader.download(ModelDownload(url("/api/v1/design-service/instance/9/f3mf"))).getOrThrow()
         assertEquals("f3mf.3mf", result.name)
@@ -91,13 +91,13 @@ class HttpModelDownloaderTest {
     }
 
     @Test
-    fun `a bot check is told apart, so the page can fetch the file itself`() = runBlocking {
+    fun `a bot check is told apart, so the page can fetch the file itself`() = runBlocking<Unit> {
         server.enqueue(MockResponse().setResponseCode(403).setHeader("cf-mitigated", "challenge").setHeader("Content-Type", "text/html").setBody("<html/>"))
         assertIs<DownloadBlocked>(downloader.download(ModelDownload(url("/x.3mf"))).exceptionOrNull())
     }
 
     @Test
-    fun `a web page instead of the file says to sign in`() = runBlocking {
+    fun `a web page instead of the file says to sign in`() = runBlocking<Unit> {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody("<html>Sign in</html>"))
         val error = downloader.download(ModelDownload(url("/x.3mf"))).exceptionOrNull()
         assertTrue(error?.message.orEmpty().contains("Sign in"), error?.message)
@@ -105,14 +105,14 @@ class HttpModelDownloaderTest {
     }
 
     @Test
-    fun `what isn't a model is refused, naming the formats`() = runBlocking {
+    fun `what isn't a model is refused, naming the formats`() = runBlocking<Unit> {
         server.enqueue(MockResponse().setBody("PNG").setHeader("Content-Disposition", "attachment; filename=photo.png"))
         val error = downloader.download(ModelDownload(url("/photo"))).exceptionOrNull()
         assertTrue(error?.message.orEmpty().startsWith("photo.png isn't a model"), error?.message)
     }
 
     @Test
-    fun `a file the page fetched itself is stored the same way`() = runBlocking {
+    fun `a file the page fetched itself is stored the same way`() = runBlocking<Unit> {
         val result = downloader.store("../Benchy.3mf", "data".toByteArray()).getOrThrow()
         assertEquals("Benchy.3mf", result.name)
         assertEquals("data", File(result.files.single()).readText())
