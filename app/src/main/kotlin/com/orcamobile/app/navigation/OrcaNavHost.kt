@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -128,6 +129,11 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     val route = entry?.destination?.route
     val tab = TABS.indexOfFirst { it.route == route }
     val pages = rememberGlassSource()
+    // A page holding web views (Discover) is never captured for the tab bar's frost: a web
+    // view drawn into a second picture flickers. While one is on screen, even sliding in or
+    // out, the bar is tinted instead.
+    val visible by navController.visibleEntries.collectAsState()
+    val capturable = visible.none { it.destination.route == Routes.DISCOVER }
     val tabBarShown = tab >= 0
     val goToTab: (String) -> Unit = { target -> navController.navigate(target) { tabOptions(navController) } }
     Box(Modifier.fillMaxSize()) {
@@ -135,7 +141,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
-        modifier = Modifier.fillMaxSize().glassSource(pages),
+        modifier = Modifier.fillMaxSize().then(if (capturable) Modifier.glassSource(pages) else Modifier),
         // Between tabs, a cross-fade with a slight zoom; into a page, a push from the right
         // with the page behind sliding back a little and dimming, as iOS does.
         enterTransition = { if (initialState.isTab && targetState.isTab) tabIn else pushIn },
@@ -255,7 +261,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
                 tabs = TABS.mapIndexed { index, it -> GlassTab(labels[index], it.icon) },
                 selected = tab.coerceAtLeast(0),
                 onSelect = { index -> if (index != tab) goToTab(TABS[index].target) },
-                source = pages,
+                source = pages.takeIf { capturable },
                 modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(0.82f),
             )
         }
