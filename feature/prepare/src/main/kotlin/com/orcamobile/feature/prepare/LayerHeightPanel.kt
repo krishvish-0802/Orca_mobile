@@ -12,7 +12,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.model.LayerProfile
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun LayerHeightPanel(state: LayerHeightUiState, objectName: String, onIntent: (LayerHeightIntent) -> Unit, onDone: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.prepare_layers_title, objectName), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             val profile = state.profile

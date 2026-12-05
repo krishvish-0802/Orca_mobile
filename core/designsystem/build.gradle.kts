@@ -10,4 +10,5 @@ android {
 dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.haze)
 }

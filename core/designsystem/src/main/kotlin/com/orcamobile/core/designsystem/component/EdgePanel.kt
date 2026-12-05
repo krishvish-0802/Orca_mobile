@@ -3,7 +3,6 @@ package com.orcamobile.core.designsystem.component
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -38,6 +38,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.glass.glassSource
+import com.orcamobile.core.designsystem.glass.isDark
+import com.orcamobile.core.designsystem.glass.rememberGlassSource
+import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -62,7 +67,9 @@ fun EdgePanel(
     val currentOpen by rememberUpdatedState(open)
     val setOpen by rememberUpdatedState(onOpenChange)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(open) { progress.animateTo(if (open) 1f else 0f, spring(stiffness = 500f)) }
+    // Opens with a bounce (it overshoots and the panel stretches a touch), closes smoothly.
+    LaunchedEffect(open) { progress.animateTo(if (open) 1f else 0f, if (open) OrcaMotion.bouncy() else OrcaMotion.smooth()) }
+    val behind = rememberGlassSource()
     BackHandler(enabled = open) { onOpenChange(false) }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -75,18 +82,22 @@ fun EdgePanel(
                 onDragEnd = {
                     val settleOpen = progress.value > 0.4f
                     setOpen(settleOpen)
-                    scope.launch { progress.animateTo(if (settleOpen) 1f else 0f, spring(stiffness = 500f)) }
+                    scope.launch { progress.animateTo(if (settleOpen) 1f else 0f, OrcaMotion.bouncy()) }
                 },
-                onDragCancel = { scope.launch { progress.animateTo(if (currentOpen) 1f else 0f) } },
+                onDragCancel = { scope.launch { progress.animateTo(if (currentOpen) 1f else 0f, OrcaMotion.bouncy()) } },
             ) { change, amount ->
                 change.consume()
-                scope.launch { progress.snapTo((progress.value + amount / widthPx).coerceIn(0f, 1f)) }
+                // Past fully open it gives like rubber: harder the further it's pulled.
+                val now = progress.value
+                val resistance = if (now >= 1f && amount > 0f) 0.25f / (1f + (now - 1f) * 20f) else 1f
+                scope.launch { progress.snapTo((now + amount / widthPx * resistance).coerceIn(0f, MAX_STRETCH)) }
             }
         }
 
         Box(
             Modifier
                 .fillMaxSize()
+                .glassSource(behind)
                 .then(if (shown > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp * shown) else Modifier),
         ) {
             content(shown > 0f)
@@ -119,21 +130,32 @@ fun EdgePanel(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f * shown))
+                    .background(Color.Black.copy(alpha = 0.3f * shown.coerceAtMost(1f)))
                     .pointerInput(Unit) { detectTapGestures { setOpen(false) } }
                     .then(drag),
             )
-            Surface(
-                shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-                tonalElevation = 2.dp,
-                shadowElevation = 12.dp,
-                modifier = Modifier
+            val dark = MaterialTheme.colorScheme.isDark
+            Box(
+                Modifier
                     .width(panelWidth)
                     .fillMaxHeight()
-                    .offset { IntOffset(((shown - 1f) * widthPx).roundToInt(), 0) },
+                    .offset { IntOffset(((shown.coerceAtMost(1f) - 1f) * widthPx).roundToInt(), 0) }
+                    // Beyond open (a bounce, a pull) it stretches from the left edge.
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        scaleX = progress.value.coerceAtLeast(1f)
+                    }
+                    .glass(
+                        RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+                        tint = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.7f else 0.74f),
+                        source = behind,
+                    ),
             ) {
                 panel()
             }
         }
     }
 }
+
+/** How far past open the panel stretches at most. */
+private const val MAX_STRETCH = 1.06f

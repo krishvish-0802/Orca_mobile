@@ -58,6 +58,7 @@ dependencies {
     implementation(project(":feature:calibration"))
     implementation(project(":feature:discover"))
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)

@@ -18,9 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,11 +48,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.FitColumn
-import com.orcamobile.core.designsystem.component.ListGroup
-import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -125,21 +123,16 @@ fun HomeScreen(
     onOpenDiscover: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
-    Scaffold { padding ->
-        // One screen, no scrolling: the start, Discover, and the printer.
-        FitColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
+    Scaffold(containerColor = Color.Transparent) { padding ->
+        // One screen, no scrolling: the start and the printer (Discover is a tab of its own).
+        FitColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp + LocalFloatingBarInset.current),
+        ) {
             Header(state.engine)
             UpdateCard(state.update, onIntent)
             if (state.engine is EngineUiState.Ready) {
                 StartCard(state, onIntent, onPickModel)
-                ListGroup(items = listOf(Unit)) {
-                    ListRow(
-                        title = stringResource(R.string.home_discover),
-                        supporting = stringResource(R.string.home_discover_description),
-                        leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                        onClick = onOpenDiscover,
-                    )
-                }
                 PrinterCard(
                     printer = state.printer,
                     setup = state.printerSetup,
@@ -228,7 +221,7 @@ private fun Header(engine: EngineUiState) {
 /** The way in: open a model, or try the sample cube. */
 @Composable
 private fun StartCard(state: HomeUiState, onIntent: (HomeIntent) -> Unit, onPickModel: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(R.string.home_open_title),
@@ -274,7 +267,7 @@ private fun PrinterCard(
     onOpenSettings: () -> Unit,
     onOpenCalibration: () -> Unit,
 ) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ConnectedPrinterRow(printer, onOpenPrinters)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 4.dp))
@@ -305,14 +298,19 @@ private fun PrinterCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.home_print_settings), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
-                }
-                FilledTonalButton(onClick = onOpenCalibration, enabled = setup.selection != null, modifier = Modifier.weight(1f)) {
-                    Icon(OrcaIcons.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.home_calibration), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
-                }
+                TonalPillButton(
+                    stringResource(R.string.home_print_settings),
+                    onClick = onOpenSettings,
+                    icon = Icons.Filled.Settings,
+                    modifier = Modifier.weight(1f),
+                )
+                TonalPillButton(
+                    stringResource(R.string.home_calibration),
+                    onClick = onOpenCalibration,
+                    icon = OrcaIcons.Tune,
+                    enabled = setup.selection != null,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -372,11 +370,12 @@ private fun ConnectedPrinterRow(printer: ChosenPrinter?, onOpenPrinters: () -> U
 /** A preset to choose: what it is, and the one chosen. */
 @Composable
 private fun PresetTile(label: String, value: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
+    GlassSurface(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        blur = false,
+        tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
         modifier = modifier,
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {

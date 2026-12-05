@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +80,7 @@ import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.model.OptionMode
 import com.orcamobile.core.model.OptionType
 import com.orcamobile.core.model.PresetKind
@@ -130,10 +130,11 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
     LaunchedEffect(state.openSaving) { if (state.openSaving) presetsOpen = true }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             // Opaque, so the list scrolling underneath never shows through the tabs.
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                CenterAlignedTopAppBar(
+                GlassTopBar(
                     title = {
                         if (searchOpen) {
                             TextField(

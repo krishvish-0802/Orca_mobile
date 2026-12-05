@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -67,6 +66,7 @@ import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
+import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
 import com.orcamobile.core.model.Heater
@@ -91,8 +91,9 @@ fun PrinterRoute(onBack: () -> Unit, onEdit: (String) -> Unit, viewModel: Printe
 fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBack: () -> Unit, onEdit: (String) -> Unit) {
     val printer = state.printer
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            CenterAlignedTopAppBar(
+            GlassTopBar(
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(printer?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)

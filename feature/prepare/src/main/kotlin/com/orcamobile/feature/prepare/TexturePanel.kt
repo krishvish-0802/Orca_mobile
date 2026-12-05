@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.model.TextureBlend
 import com.orcamobile.core.model.TextureLayer
 import com.orcamobile.core.model.TextureLayerSettings
@@ -315,7 +316,7 @@ private fun TexturePicker(
     onPickFile: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.prepare_texture_pick_title), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

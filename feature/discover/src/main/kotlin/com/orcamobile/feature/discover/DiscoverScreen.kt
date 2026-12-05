@@ -27,21 +27,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -58,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -70,8 +66,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.CenteredTabs
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
 import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
 
@@ -85,7 +85,8 @@ private data class PageState(val progress: Int = 100, val canGoBack: Boolean = f
  */
 @Composable
 fun DiscoverRoute(
-    onBack: () -> Unit,
+    /** Null where Discover is a tab (nothing to go back to). */
+    onBack: (() -> Unit)?,
     onOpenModels: (paths: List<String>) -> Unit,
     link: String? = null,
     viewModel: DiscoverViewModel = hiltViewModel(),
@@ -189,7 +190,7 @@ fun DiscoverScreen(
     /** The MakerWorld model shown, as (origin, id): offers its print profiles' 3MFs. */
     model: Pair<String, Long>?,
     onIntent: (DiscoverIntent) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onReload: () -> Unit,
     onHome: () -> Unit,
     onOpenInBrowser: () -> Unit,
@@ -204,24 +205,22 @@ fun DiscoverScreen(
     }
     var menu by remember { mutableStateOf(false) }
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            CenterAlignedTopAppBar(
+            GlassTopBar(
                 title = {
-                    SingleChoiceSegmentedButtonRow {
-                        ModelSite.entries.forEachIndexed { index, site ->
-                            SegmentedButton(
-                                selected = state.site == site,
-                                onClick = { onIntent(DiscoverIntent.SelectSite(site)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ModelSite.entries.size),
-                                icon = {},
-                            ) { Text(stringResource(site.label), maxLines = 1) }
-                        }
-                    }
+                    CenteredTabs(
+                        titles = ModelSite.entries.map { stringResource(it.label) },
+                        selected = ModelSite.entries.indexOf(state.site),
+                        onSelect = { onIntent(DiscoverIntent.SelectSite(ModelSite.entries[it])) },
+                    )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.discover_back))
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.discover_back))
+                        }
                     }
                 },
                 actions = {
@@ -238,7 +237,7 @@ fun DiscoverScreen(
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingBarInset.current)) {
             if (progress in 0..99 || state.loadingProfiles) {
                 if (state.loadingProfiles) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -251,10 +250,10 @@ fun DiscoverScreen(
                 pages(Modifier.fillMaxSize())
                 // On a model's page: its print profiles (3MF), floating in the middle so the bar above stays centred.
                 if (model != null) {
-                    ExtendedFloatingActionButton(
+                    PrimaryPillButton(
+                        text = stringResource(R.string.discover_3mf),
                         onClick = { if (!state.loadingProfiles) onIntent(DiscoverIntent.FindProfiles(model.first, model.second)) },
-                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text(stringResource(R.string.discover_3mf)) },
+                        icon = Icons.Filled.Add,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                     )
                 }
@@ -270,7 +269,7 @@ fun DiscoverScreen(
 /** The models downloaded so far: how many are ticked, and the way to the plate. */
 @Composable
 private fun TrayBar(state: DiscoverUiState, onIntent: (DiscoverIntent) -> Unit) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+    GlassSurface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
             modifier = Modifier
                 .clickable { onIntent(DiscoverIntent.ShowTray(true)) }

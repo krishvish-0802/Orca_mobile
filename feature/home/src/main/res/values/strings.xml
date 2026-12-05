@@ -27,8 +27,6 @@
     <string name="home_update_retry">Try again</string>
     <string name="home_preset_yours">Yours</string>
     <string name="home_run_setup">Set up printer and filaments</string>
-    <string name="home_discover">Discover models</string>
-    <string name="home_discover_description">MakerWorld and Printables: find a model, open it on the plate</string>
     <string name="home_calibration">Calibration</string>
     <string name="home_printer_add">Add your printer</string>
     <string name="home_printer_add_description">Send prints to it and follow them from here</string>

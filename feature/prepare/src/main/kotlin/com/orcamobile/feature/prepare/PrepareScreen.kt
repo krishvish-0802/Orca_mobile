@@ -5,6 +5,15 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,13 +42,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +59,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,7 +96,12 @@ import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
+import com.orcamobile.core.designsystem.glass.GlassIconButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.FilamentMatching
 import com.orcamobile.core.model.BuildPlateSide
@@ -516,8 +528,9 @@ fun PrepareScreen(
         if (plateCovered) stillRequest++ else plateStill = null
     }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            CenterAlignedTopAppBar(
+            GlassTopBar(
                 title = {
                     Text(
                         state.project?.objects?.firstOrNull()?.name ?: stringResource(R.string.prepare_title),
@@ -657,20 +670,20 @@ fun PrepareScreen(
                 }
                 if (state.project != null && preview == null && (state.meshTool == null || state.meshTool == MeshTool.EMBOSS)) {
                     // Undo in the top left corner, redo mirroring it in the top right.
-                    FilledTonalIconButton(
+                    GlassIconButton(
+                        icon = OrcaIcons.Undo,
+                        contentDescription = stringResource(R.string.prepare_undo),
                         onClick = { onIntent(PrepareIntent.Undo) },
                         enabled = state.canUndo && state.historyUsable,
                         modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                    ) {
-                        Icon(OrcaIcons.Undo, contentDescription = stringResource(R.string.prepare_undo))
-                    }
-                    FilledTonalIconButton(
+                    )
+                    GlassIconButton(
+                        icon = OrcaIcons.Redo,
+                        contentDescription = stringResource(R.string.prepare_redo),
                         onClick = { onIntent(PrepareIntent.Redo) },
                         enabled = state.canRedo && state.historyUsable,
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                    ) {
-                        Icon(OrcaIcons.Redo, contentDescription = stringResource(R.string.prepare_redo))
-                    }
+                    )
                 }
                 PlateStatus(
                     state,
@@ -722,8 +735,13 @@ fun PrepareScreen(
             if (state.project != null) {
                 PlateStrip(state, onIntent, Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
+            // The dock: one pane of glass under the plate, growing and shrinking with a spring.
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .animateContentSize(OrcaMotion.smooth())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -843,27 +861,48 @@ private fun SliceBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, o
                     )
                 }
             }
-            when {
-                running -> TonalPillButton(text = stringResource(R.string.prepare_slice_cancel), onClick = { onIntent(PrepareIntent.CancelSlice) })
-                slice is SliceUiState.Done -> PrimaryPillButton(text = stringResource(R.string.prepare_send), onClick = onSend)
-                else -> {
-                    if (state.plates.size > 1) {
-                        TonalPillButton(
-                            text = stringResource(R.string.prepare_slice_all),
-                            onClick = { onIntent(PrepareIntent.SliceAll) },
-                            enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
-                        )
+            // The next step swaps in with a springy pop: slice, cancel, send.
+            val step = when {
+                running -> SliceStep.CANCEL
+                slice is SliceUiState.Done -> SliceStep.SEND
+                else -> SliceStep.SLICE
+            }
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    (fadeIn(OrcaMotion.smooth()) + scaleIn(OrcaMotion.bouncy(), initialScale = 0.8f)) togetherWith
+                        (fadeOut(OrcaMotion.snappy()) + scaleOut(OrcaMotion.snappy(), targetScale = 0.9f)) using
+                        SizeTransform(clip = false) { _, _ -> OrcaMotion.bouncy() }
+                },
+                label = "sliceStep",
+            ) { shown ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (shown) {
+                        SliceStep.CANCEL -> TonalPillButton(text = stringResource(R.string.prepare_slice_cancel), onClick = { onIntent(PrepareIntent.CancelSlice) })
+                        SliceStep.SEND -> PrimaryPillButton(text = stringResource(R.string.prepare_send), onClick = onSend)
+                        SliceStep.SLICE -> {
+                            if (state.plates.size > 1) {
+                                TonalPillButton(
+                                    text = stringResource(R.string.prepare_slice_all),
+                                    onClick = { onIntent(PrepareIntent.SliceAll) },
+                                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
+                                )
+                            }
+                            PrimaryPillButton(
+                                text = stringResource(R.string.prepare_slice_short),
+                                onClick = { onIntent(PrepareIntent.Slice) },
+                                enabled = state.project != null && state.instancesOn(state.currentPlate) > 0,
+                            )
+                        }
                     }
-                    PrimaryPillButton(
-                        text = stringResource(R.string.prepare_slice_short),
-                        onClick = { onIntent(PrepareIntent.Slice) },
-                        enabled = state.project != null && state.instancesOn(state.currentPlate) > 0,
-                    )
                 }
             }
         }
     }
 }
+
+/** The slice bar's next step. */
+private enum class SliceStep { SLICE, CANCEL, SEND }
 
 /** The slice bar's line and, under it, the smaller one (or none). */
 @Composable
@@ -1036,11 +1075,11 @@ private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, 
 
 @Composable
 private fun PresetChip(label: String, value: String?, enabled: Boolean, modified: Boolean = false, onClick: () -> Unit) {
-    Surface(
+    GlassSurface(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        blur = false,
     ) {
         Column(Modifier.widthIn(max = 220.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
@@ -1295,11 +1334,10 @@ private fun SlotDot(slot: FilamentSlotState) {
 /** Move, rotate or scale: what the handles at the plate's right edge do, as the desktop's gizmo toolbar. */
 @Composable
 private fun HandleModePicker(mode: HandleMode, onMode: (HandleMode) -> Unit, modifier: Modifier = Modifier) {
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        tonalElevation = 2.dp,
+        blur = false,
     ) {
         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (entry in HandleMode.entries) {

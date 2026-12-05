@@ -1,36 +1,51 @@
 package com.orcamobile.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.glass.PillShape
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.glass.pressBounce
+import com.orcamobile.core.designsystem.theme.OrcaMotion
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * A row that sits centred when its items fit and scrolls, edge to edge, when
@@ -59,9 +74,11 @@ fun CenteredScrollRow(
 }
 
 /**
- * Text tabs with an underline under the chosen one, centred as a group (see
- * [CenteredScrollRow]); the chosen tab is scrolled into view.
+ * Tabs on a glass track, centred as a group (see [CenteredScrollRow]), a lens
+ * behind the chosen one that glides and stretches to the next with a bounce;
+ * the chosen tab is scrolled into view.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CenteredTabs(
     titles: List<String>,
@@ -70,48 +87,63 @@ fun CenteredTabs(
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val width = maxWidth
-        // Keep the chosen tab in view as it changes.
-        LaunchedEffect(selected, titles.size) {
-            val max = scroll.maxValue
-            // Unknown (Int.MAX_VALUE) until laid out; nothing to scroll when all fit.
-            if (titles.size > 1 && max in 1 until Int.MAX_VALUE) {
-                scroll.animateScrollTo((max.toLong() * selected / (titles.size - 1)).toInt())
-            }
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val requesters = remember(titles.size) { List(titles.size) { BringIntoViewRequester() } }
+    val left = remember { Animatable(0f) }
+    val width = remember { Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    val target = bounds[selected]
+    LaunchedEffect(selected, target) {
+        val (x, w) = target ?: return@LaunchedEffect
+        if (!placed) {
+            left.snapTo(x)
+            width.snapTo(w)
+            placed = true
+        } else {
+            launch { left.animateTo(x, OrcaMotion.bouncy()) }
+            launch { width.animateTo(w, OrcaMotion.bouncy()) }
         }
-        Row(
-            Modifier.horizontalScroll(scroll).widthIn(min = width).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        requesters.getOrNull(selected)?.bringIntoView()
+    }
+    BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Box(
+            Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            titles.forEachIndexed { index, title ->
-                val chosen = index == selected
-                val colour by animateColorAsState(
-                    if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "tab",
-                )
-                // As wide as its title, so the underline below has a width to fill.
-                Column(
-                    Modifier
-                        .width(IntrinsicSize.Max)
-                        .selectable(selected = chosen, role = Role.Tab, onClick = { onSelect(index) })
-                        .padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        title,
-                        color = colour,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                    )
+            Box(Modifier.glass(PillShape, blur = false).padding(4.dp)) {
+                if (placed) {
                     Box(
                         Modifier
-                            .height(3.dp)
-                            .fillMaxWidth()
-                            .background(if (chosen) colour else Color.Transparent, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)),
+                            .offset { IntOffset(left.value.roundToInt(), 0) }
+                            .width(with(LocalDensity.current) { width.value.toDp() })
+                            .height(36.dp)
+                            .glass(PillShape, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), blur = false),
                     )
+                }
+                Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    titles.forEachIndexed { index, title ->
+                        val chosen = index == selected
+                        val colour by animateColorAsState(
+                            if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            OrcaMotion.snappy(),
+                            label = "tab",
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier
+                                .bringIntoViewRequester(requesters[index])
+                                .onPlaced { coordinates ->
+                                    bounds[index] = coordinates.positionInParent().x to coordinates.size.width.toFloat()
+                                }
+                                .pressBounce(interaction, pressedScale = 0.9f)
+                                .selectable(selected = chosen, interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(index) }
+                                .fillMaxHeight()
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(title, color = colour, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }

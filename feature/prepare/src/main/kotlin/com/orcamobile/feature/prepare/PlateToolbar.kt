@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.model.ArrangeOptions
 import kotlinx.coroutines.delay
@@ -62,11 +63,10 @@ internal fun PlateToolbar(state: PrepareUiState, onIntent: (PrepareIntent) -> Un
     var sheet by rememberSaveable { mutableStateOf<PlateSheet?>(null) }
     val enabled = state.plateEditable
     val selected = state.selection != null
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        tonalElevation = 2.dp,
+        blur = false,
     ) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
