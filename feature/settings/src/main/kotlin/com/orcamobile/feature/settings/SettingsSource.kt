@@ -75,6 +75,9 @@ class SettingsSourceFactory @Inject constructor(
     private val objects: ObjectEditor,
     private val configs: PlateConfigResolver,
 ) {
+    /** The presets chosen now. */
+    suspend fun chosenPresets(): PresetSelection? = userSettings.presetSelection()
+
     suspend fun create(args: SettingsArgs): SettingsSource {
         val presets = userSettings.presetSelection()
         return when (args) {

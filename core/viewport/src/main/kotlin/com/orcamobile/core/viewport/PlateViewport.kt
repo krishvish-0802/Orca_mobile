@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -41,16 +43,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.MeshToolsJson
-import com.orcamobile.core.engine.ObjectToolsJson
 import com.orcamobile.core.engine.NativePreviewRegistry
 import com.orcamobile.core.engine.NativeProjectRegistry
-import com.orcamobile.core.model.EmbossTarget
-import com.orcamobile.core.model.WipeTower
+import com.orcamobile.core.engine.ObjectToolsJson
 import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.BrimEar
 import com.orcamobile.core.model.CutCheck
 import com.orcamobile.core.model.CutPlanePoint
 import com.orcamobile.core.model.CutRequest
+import com.orcamobile.core.model.EmbossTarget
 import com.orcamobile.core.model.FeaturePick
 import com.orcamobile.core.model.InstanceRef
 import com.orcamobile.core.model.MeasureOutcome
@@ -62,6 +63,7 @@ import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.SimplifyCounts
 import com.orcamobile.core.model.SimplifyTarget
 import com.orcamobile.core.model.ToolpathColoring
+import com.orcamobile.core.model.WipeTower
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -70,8 +72,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.exp
+import kotlin.math.sin
 
 /**
  * The 3D plate: the printer's bed and the loaded project, or the sliced
@@ -168,6 +170,14 @@ fun PlateViewport(
     /** Painting a new painted modifier: the first stroke made it, volume [Int] of the object. */
     onPaintedModifier: (Int) -> Unit = {},
     /**
+     * Grows when a still of the plate is wanted (for a blurred backdrop, as a GL
+     * surface can't be blurred): it arrives in [onSnapshot], [snapshotScale]
+     * times the plate's size.
+     */
+    snapshotRequest: Int = 0,
+    snapshotScale: Float = 0.5f,
+    onSnapshot: (ImageBitmap) -> Unit = {},
+    /**
      * Cutting with this plane, connectors and options: the plate shows the
      * plane, the cut face and the connectors, the object above the plane in
      * orange and below in blue. One finger orbits, two pan and zoom, a tap on
@@ -232,6 +242,10 @@ fun PlateViewport(
         bed?.outline?.flatMap { (x, y) -> listOf(x.toFloat(), y.toFloat()) }?.toFloatArray()
     }
     val surface = remember { PlateSurfaceView(context) }
+    val currentOnSnapshot by rememberUpdatedState(onSnapshot)
+    LaunchedEffect(snapshotRequest) {
+        if (snapshotRequest > 0) surface.snapshot(snapshotScale) { currentOnSnapshot(it.asImageBitmap()) }
+    }
     val editable = project != null && preview == null && !locked
     val currentEditable by rememberUpdatedState(editable)
     val currentSelection by rememberUpdatedState(selection)

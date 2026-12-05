@@ -2,7 +2,6 @@ package com.orcamobile.feature.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,10 +25,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -40,18 +45,15 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.CenteredScrollRow
+import com.orcamobile.core.designsystem.component.CenteredTabs
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
@@ -97,6 +101,24 @@ fun SettingsRoute(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMod
     SettingsScreen(state, viewModel::onIntent, onBack = { viewModel.onIntent(SettingsIntent.Leave) })
 }
 
+/**
+ * The presets' settings in a panel over another screen (the plate's): changes
+ * apply as they are made, so closing it never asks; [shown] each time it opens,
+ * so presets chosen meanwhile are read again.
+ */
+@Composable
+fun SettingsPanel(
+    shown: Boolean,
+    onClose: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(key = SETTINGS_PANEL_KEY),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(shown) { if (shown) viewModel.onIntent(SettingsIntent.Reopen) }
+    SettingsScreen(state, viewModel::onIntent, onBack = onClose)
+}
+
+private const val SETTINGS_PANEL_KEY = "settings-panel"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, onBack: () -> Unit) {
@@ -111,7 +133,7 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
         topBar = {
             // Opaque, so the list scrolling underneath never shows through the tabs.
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TopAppBar(
+                CenterAlignedTopAppBar(
                     title = {
                         if (searchOpen) {
                             TextField(
@@ -126,8 +148,12 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            Column {
-                                Text(stringResource(if (state.subject == null) R.string.settings_title else R.string.settings_object_title))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    stringResource(if (state.subject == null) R.string.settings_title else R.string.settings_object_title),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     state.subject
                                         ?: state.presets?.let { "${it.printer} · ${it.process}" }
@@ -155,11 +181,37 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
                             IconButton(onClick = { searchOpen = true }) {
                                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.settings_search))
                             }
-                            if (state.presets != null && state.subject == null) {
-                                TextButton(onClick = { presetsOpen = true }) { Text(stringResource(R.string.settings_presets)) }
-                            }
-                            if (state.changedCount > 0) {
-                                TextButton(onClick = { onIntent(SettingsIntent.ResetAll) }) { Text(stringResource(R.string.settings_reset_all)) }
+                            val canPresets = state.presets != null && state.subject == null
+                            if (canPresets || state.changedCount > 0) {
+                                // Presets and Reset all behind one button, so the title stays in the middle.
+                                var more by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { more = true }) {
+                                        BadgedBox(badge = { if (state.changedCount > 0) Badge() }) {
+                                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.settings_more))
+                                        }
+                                    }
+                                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                        if (canPresets) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.settings_presets)) },
+                                                onClick = {
+                                                    more = false
+                                                    presetsOpen = true
+                                                },
+                                            )
+                                        }
+                                        if (state.changedCount > 0) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.settings_reset_all)) },
+                                                onClick = {
+                                                    more = false
+                                                    onIntent(SettingsIntent.ResetAll)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
@@ -274,10 +326,7 @@ private fun TabsHeader(state: SettingsUiState, onIntent: (SettingsIntent) -> Uni
             }
         }
         if (state.kind == PresetKind.FILAMENT && state.filamentSlots.size > 1) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            CenteredScrollRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 state.filamentSlots.forEachIndexed { index, preset ->
                     FilterChip(
                         selected = state.filamentSlot == index,
@@ -289,37 +338,23 @@ private fun TabsHeader(state: SettingsUiState, onIntent: (SettingsIntent) -> Uni
             }
         }
         if (state.pages.isNotEmpty()) {
-            ScrollableTabRow(
-                selectedTabIndex = state.pageIndex,
-                edgePadding = 16.dp,
-                containerColor = Color.Transparent,
-                divider = {},
-            ) {
-                state.pages.forEachIndexed { index, page ->
-                    Tab(
-                        selected = index == state.pageIndex,
-                        onClick = { onIntent(SettingsIntent.SelectPage(index)) },
-                        text = { Text(page.title, maxLines = 1) },
-                    )
-                }
+            CenteredTabs(
+                titles = state.pages.map { it.title },
+                selected = state.pageIndex,
+                onSelect = { onIntent(SettingsIntent.SelectPage(it)) },
+            )
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.settings_show), style = MaterialTheme.typography.labelLarge)
-            val modes = listOf(OptionMode.SIMPLE, OptionMode.ADVANCED, OptionMode.EXPERT)
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                modes.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = state.mode == mode,
-                        onClick = { onIntent(SettingsIntent.SetMode(mode)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                        icon = {},
-                    ) { Text(stringResource(modeLabel(mode)), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                }
+        // How much to show: as wide as the Process / Filament / Printer row above it.
+        val modes = listOf(OptionMode.SIMPLE, OptionMode.ADVANCED, OptionMode.EXPERT)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+            modes.forEachIndexed { index, mode ->
+                SegmentedButton(
+                    selected = state.mode == mode,
+                    onClick = { onIntent(SettingsIntent.SetMode(mode)) },
+                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    icon = {},
+                ) { Text(stringResource(modeLabel(mode)), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             }
         }
     }

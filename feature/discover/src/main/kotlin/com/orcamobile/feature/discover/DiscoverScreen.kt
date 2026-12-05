@@ -23,13 +23,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,7 +47,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -204,7 +206,7 @@ fun DiscoverScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     SingleChoiceSegmentedButtonRow {
                         ModelSite.entries.forEachIndexed { index, site ->
@@ -223,11 +225,6 @@ fun DiscoverScreen(
                     }
                 },
                 actions = {
-                    if (model != null) {
-                        TextButton(onClick = { onIntent(DiscoverIntent.FindProfiles(model.first, model.second)) }, enabled = !state.loadingProfiles) {
-                            Text(stringResource(R.string.discover_3mf))
-                        }
-                    }
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.discover_more))
                     }
@@ -250,7 +247,18 @@ fun DiscoverScreen(
                 }
             }
             if (state.consent == state.site) ConsentBar(state.site, onIntent)
-            pages(Modifier.weight(1f).fillMaxWidth())
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                pages(Modifier.fillMaxSize())
+                // On a model's page: its print profiles (3MF), floating in the middle so the bar above stays centred.
+                if (model != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = { if (!state.loadingProfiles) onIntent(DiscoverIntent.FindProfiles(model.first, model.second)) },
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text(stringResource(R.string.discover_3mf)) },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    )
+                }
+            }
             state.download?.let { DownloadBar(it) { onIntent(DiscoverIntent.Cancel) } }
             if (state.tray.isNotEmpty()) TrayBar(state, onIntent)
         }

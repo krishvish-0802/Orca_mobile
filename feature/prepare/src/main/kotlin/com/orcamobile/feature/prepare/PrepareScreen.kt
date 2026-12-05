@@ -1,15 +1,17 @@
 package com.orcamobile.feature.prepare
 
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,11 +51,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -69,8 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.DropdownField
+import com.orcamobile.core.designsystem.component.EdgePanel
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.TonalPillButton
@@ -108,6 +115,12 @@ fun PrepareRoute(
     onAddPrinter: () -> Unit = {},
     /** A printer's page (its id): to watch the print sent. */
     onOpenPrinter: (String) -> Unit = {},
+    /**
+     * The settings as a panel over the plate ([shown], and how to close it): the
+     * settings button opens it, as does a swipe from the left edge. Without one
+     * the button calls [onOpenSettings].
+     */
+    settingsPanel: (@Composable (shown: Boolean, onClose: () -> Unit) -> Unit)? = null,
     viewModel: PrepareViewModel = hiltViewModel(),
     objectList: ObjectListViewModel = hiltViewModel(),
     cutTool: CutViewModel = hiltViewModel(),
@@ -306,50 +319,70 @@ fun PrepareRoute(
         if (uri != null && kind != null) objectList.onIntent(ObjectListIntent.AddFile(kind, uri.toString()))
     }
 
-    PrepareScreen(
-        state = state,
-        list = list,
-        onIntent = { intent ->
-            viewModel.onIntent(intent)
-            // A drag or twist on the plate may have moved a volume: the list shows where it is now.
-            if (intent == PrepareIntent.PlateEdited) objectList.onIntent(ObjectListIntent.Refresh)
-        },
-        onListIntent = objectList::onIntent,
-        tools = ObjectToolsUi(
-            layers = layers,
-            onLayers = layerTool::onIntent,
-            ears = ears,
-            onEars = earsTool::onIntent,
-            emboss = emboss,
-            onEmboss = embossTool::onIntent,
-            onPickSvg = { svgPicker.launch(arrayOf("image/svg+xml", "*/*")) },
-            texture = texture,
-            onTexture = textureTool::onIntent,
-            onPickTexture = { texturePicker.launch(arrayOf("image/*")) },
-        ),
-        measure = measure,
-        onMeasureIntent = { intent ->
-            measureTool.onIntent(intent)
-            if (intent == MeasureIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
-        },
-        cut = cut,
-        onCutIntent = { intent ->
-            cutTool.onIntent(intent)
-            if (intent == CutIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
-        },
-        onPickFile = { kind ->
-            pickingFor = kind
-            picker.launch(arrayOf("*/*"))
-        },
-        onOpenObjectSettings = { volume, range ->
-            val project = state.project ?: return@PrepareScreen
-            val selection = state.selection ?: return@PrepareScreen
-            onOpenObjectSettings(project.id.value, selection.objectIndex, volume, range)
-        },
-        onBack = { viewModel.onIntent(PrepareIntent.Leave) },
-        onOpenSettings = onOpenSettings,
-        onOpenSetting = onOpenSetting,
-    )
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val openSettings: () -> Unit = if (settingsPanel != null) {
+        { settingsOpen = true }
+    } else {
+        onOpenSettings
+    }
+    val screen: @Composable (Boolean) -> Unit = { covered ->
+        PrepareScreen(
+            state = state,
+            list = list,
+            onIntent = { intent ->
+                viewModel.onIntent(intent)
+                // A drag or twist on the plate may have moved a volume: the list shows where it is now.
+                if (intent == PrepareIntent.PlateEdited) objectList.onIntent(ObjectListIntent.Refresh)
+            },
+            onListIntent = objectList::onIntent,
+            tools = ObjectToolsUi(
+                layers = layers,
+                onLayers = layerTool::onIntent,
+                ears = ears,
+                onEars = earsTool::onIntent,
+                emboss = emboss,
+                onEmboss = embossTool::onIntent,
+                onPickSvg = { svgPicker.launch(arrayOf("image/svg+xml", "*/*")) },
+                texture = texture,
+                onTexture = textureTool::onIntent,
+                onPickTexture = { texturePicker.launch(arrayOf("image/*")) },
+            ),
+            measure = measure,
+            onMeasureIntent = { intent ->
+                measureTool.onIntent(intent)
+                if (intent == MeasureIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
+            },
+            cut = cut,
+            onCutIntent = { intent ->
+                cutTool.onIntent(intent)
+                if (intent == CutIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
+            },
+            onPickFile = { kind ->
+                pickingFor = kind
+                picker.launch(arrayOf("*/*"))
+            },
+            onOpenObjectSettings = { volume, range ->
+                val project = state.project ?: return@PrepareScreen
+                val selection = state.selection ?: return@PrepareScreen
+                onOpenObjectSettings(project.id.value, selection.objectIndex, volume, range)
+            },
+            onBack = { viewModel.onIntent(PrepareIntent.Leave) },
+            onOpenSettings = openSettings,
+            onOpenSetting = onOpenSetting,
+            plateCovered = covered,
+        )
+    }
+    if (settingsPanel != null) {
+        EdgePanel(
+            open = settingsOpen,
+            onOpenChange = { settingsOpen = it },
+            gripDescription = stringResource(R.string.prepare_settings_panel),
+            panel = { settingsPanel(settingsOpen) { settingsOpen = false } },
+            content = screen,
+        )
+    } else {
+        screen(false)
+    }
     state.leaving?.let { prompt -> LeaveDialog(prompt) { viewModel.onIntent(PrepareIntent.ConfirmLeave(it)) } }
 }
 
@@ -465,11 +498,25 @@ fun PrepareScreen(
     onPickFile: (VolumeKind) -> Unit = {},
     /** The selected object's settings, or one of its parts' ([volume]) or height ranges' ([range]). */
     onOpenObjectSettings: (volume: Int?, range: Int?) -> Unit = { _, _ -> },
+    /** Something (the settings panel) covers the plate: it shows a still of it, which can be blurred. */
+    plateCovered: Boolean = false,
 ) {
+    // A GL surface can't be blurred: a still of it goes on top while covered.
+    var stillRequest by remember { mutableIntStateOf(0) }
+    var plateStill by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(plateCovered) {
+        if (plateCovered) stillRequest++ else plateStill = null
+    }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(state.project?.objects?.firstOrNull()?.name ?: stringResource(R.string.prepare_title)) },
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        state.project?.objects?.firstOrNull()?.name ?: stringResource(R.string.prepare_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.prepare_back))
@@ -558,8 +605,15 @@ fun PrepareScreen(
                     onTextMoved = { tools.onEmboss(EmbossIntent.Moved) },
                     onTextResize = { tools.onEmboss(EmbossIntent.Resize(it)) },
                     onSurfaceTap = { pick -> tools.onEmboss(EmbossIntent.PlaceOn(pick)) },
+                    snapshotRequest = stillRequest,
+                    // Where the blur is drawn (Android 12+) a sharp still; before, a tiny one, soft when stretched.
+                    snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
+                    onSnapshot = { still -> if (plateCovered) plateStill = still },
                     modifier = Modifier.fillMaxSize(),
                 )
+                plateStill?.let { still ->
+                    Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                }
                 if (state.project != null && preview == null && state.paint == null && state.meshTool == null) {
                     PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(8.dp))
                 }
@@ -591,16 +645,20 @@ fun PrepareScreen(
                     )
                 }
                 if (state.project != null && preview == null && (state.meshTool == null || state.meshTool == MeshTool.EMBOSS)) {
-                    Row(
-                        Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    // Undo in the top left corner, redo mirroring it in the top right.
+                    FilledTonalIconButton(
+                        onClick = { onIntent(PrepareIntent.Undo) },
+                        enabled = state.canUndo && state.historyUsable,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                     ) {
-                        FilledTonalIconButton(onClick = { onIntent(PrepareIntent.Undo) }, enabled = state.canUndo && state.historyUsable) {
-                            Icon(OrcaIcons.Undo, contentDescription = stringResource(R.string.prepare_undo))
-                        }
-                        FilledTonalIconButton(onClick = { onIntent(PrepareIntent.Redo) }, enabled = state.canRedo && state.historyUsable) {
-                            Icon(OrcaIcons.Redo, contentDescription = stringResource(R.string.prepare_redo))
-                        }
+                        Icon(OrcaIcons.Undo, contentDescription = stringResource(R.string.prepare_undo))
+                    }
+                    FilledTonalIconButton(
+                        onClick = { onIntent(PrepareIntent.Redo) },
+                        enabled = state.canRedo && state.historyUsable,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    ) {
+                        Icon(OrcaIcons.Redo, contentDescription = stringResource(R.string.prepare_redo))
                     }
                 }
                 PlateStatus(
@@ -614,14 +672,14 @@ fun PrepareScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 8.dp, bottom = 88.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 88.dp)
                             .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
                 val selectedName = state.selectedObjectName
-                if (preview == null && selectedName != null && state.plateTask == null && state.plateNotice == null) {
+                if (preview == null && selectedName != null && state.plateTask == null && state.plateNotice == null && !state.layingOnFace) {
                     Text(
                         if (state.group.isEmpty()) {
                             stringResource(R.string.prepare_selection_hint, selectedName)
@@ -629,9 +687,12 @@ fun PrepareScreen(
                             pluralStringResource(R.plurals.prepare_group_hint, state.selected.size, state.selected.size)
                         },
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                            .widthIn(max = 220.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.small)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -749,10 +810,7 @@ private enum class PresetField(val kind: PresetKind?) {
 private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSettings: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     val choices = state.choices
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    CenteredScrollRow(contentPadding = PaddingValues(0.dp)) {
         PresetChip(stringResource(R.string.prepare_preset_vendor), choices.vendor, enabled = choices.vendors.isNotEmpty()) { choosing = PresetField.VENDOR }
         PresetChip(
             stringResource(R.string.prepare_preset_printer),

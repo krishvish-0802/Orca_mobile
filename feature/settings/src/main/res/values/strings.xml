@@ -13,7 +13,7 @@
     <string name="settings_tab_process">Process</string>
     <string name="settings_tab_filament">Filament</string>
     <string name="settings_tab_printer">Printer</string>
-    <string name="settings_show">Show</string>
+    <string name="settings_more">More</string>
     <string name="settings_mode_simple">Simple</string>
     <string name="settings_mode_advanced">Advanced</string>
     <string name="settings_mode_expert">Expert</string>

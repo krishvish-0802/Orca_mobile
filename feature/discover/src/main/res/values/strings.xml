@@ -28,7 +28,7 @@
         <item quantity="one">Open on plate</item>
         <item quantity="other">Open %1$d on plate</item>
     </plurals>
-    <string name="discover_3mf">3MF</string>
+    <string name="discover_3mf">3MF profiles</string>
     <string name="discover_profiles_title">Print profiles</string>
     <string name="discover_profiles_hint">Each is a 3MF with the model\'s plates and settings. Your printer\'s presets stay as chosen.</string>
 </resources>

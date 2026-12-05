@@ -31,8 +31,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -190,18 +192,24 @@ fun HomeScreen(
 
 @Composable
 private fun Header(engine: EngineUiState) {
-    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.home_title), style = MaterialTheme.typography.displaySmall)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.home_title), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
         when (engine) {
-            EngineUiState.Loading -> Text(stringResource(R.string.home_engine_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EngineUiState.Loading -> Text(stringResource(R.string.home_engine_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             is EngineUiState.Ready -> Text(
                 stringResource(R.string.home_engine_ready, engine.info.orcaVersion, engine.info.upstreamCommit),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
             is EngineUiState.Unavailable -> Text(
                 stringResource(R.string.home_engine_unavailable, engine.reason),
                 color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
             )
         }
     }

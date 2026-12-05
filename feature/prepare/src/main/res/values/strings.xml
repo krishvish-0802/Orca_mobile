@@ -3,6 +3,7 @@
     <string name="prepare_title">Prepare</string>
     <string name="prepare_back">Back</string>
     <string name="prepare_settings">Print settings</string>
+    <string name="prepare_settings_panel">Open the print settings</string>
     <string name="prepare_preset_vendor">Vendor</string>
     <string name="prepare_preset_printer">Printer</string>
     <string name="prepare_preset_process">Process</string>

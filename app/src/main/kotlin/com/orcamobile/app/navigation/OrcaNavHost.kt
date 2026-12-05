@@ -24,6 +24,7 @@ import com.orcamobile.feature.settings.SETTINGS_PROJECT_ARG
 import com.orcamobile.feature.settings.SETTINGS_RANGE_ARG
 import com.orcamobile.feature.settings.SETTINGS_SAVE_ARG
 import com.orcamobile.feature.settings.SETTINGS_VOLUME_ARG
+import com.orcamobile.feature.settings.SettingsPanel
 import com.orcamobile.feature.settings.SettingsRoute
 import com.orcamobile.feature.setup.SetupRoute
 
@@ -140,6 +141,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
                 onOpenObjectSettings = { project, objectIndex, volume, range ->
                     navController.navigate(Routes.objectSettings(project, objectIndex, volume, range))
                 },
+                settingsPanel = { shown, onClose -> SettingsPanel(shown = shown, onClose = onClose) },
             )
         }
         composable(
