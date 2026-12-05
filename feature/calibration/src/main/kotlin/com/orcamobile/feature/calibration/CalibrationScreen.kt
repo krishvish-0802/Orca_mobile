@@ -3,17 +3,22 @@ package com.orcamobile.feature.calibration
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +35,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,12 +50,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.DropdownField
-import com.orcamobile.core.designsystem.component.ListGroup
-import com.orcamobile.core.designsystem.component.ListRow
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
@@ -119,21 +126,21 @@ fun CalibrationScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        // Every test on one screen, as tiles two to a row.
+        FitColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 stringResource(R.string.calibration_intro),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
             state.printerName?.let {
-                Text(stringResource(R.string.calibration_printing_with, it), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    stringResource(R.string.calibration_printing_with, it),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
             }
             state.running?.let { RunningCard(it, onIntent) }
             when {
@@ -147,13 +154,10 @@ fun CalibrationScreen(
                     TestGroup(R.string.calibration_section_advanced, ADVANCED, onIntent)
                 }
             }
-            ListGroup(items = listOf(Unit)) {
-                ListRow(
-                    title = stringResource(R.string.calibration_guide),
-                    supporting = stringResource(R.string.calibration_guide_description),
-                    leading = { Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = { uri.openUri(GUIDE_URL) },
-                )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { uri.openUri(GUIDE_URL) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.calibration_guide), modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -181,14 +185,33 @@ fun CalibrationScreen(
 @Composable
 private fun TestGroup(title: Int, kinds: List<CalibrationKind>, onIntent: (CalibrationIntent) -> Unit) {
     SectionHeader(stringResource(title))
-    ListGroup(items = kinds) { kind ->
-        ListRow(
-            title = stringResource(kind.title),
-            supporting = stringResource(kind.description),
-            leading = { Icon(OrcaIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = { onIntent(CalibrationIntent.Open(kind)) },
-            trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in kinds.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                for (kind in row) TestTile(kind, Modifier.weight(1f).fillMaxHeight()) { onIntent(CalibrationIntent.Open(kind)) }
+                // An odd one out keeps the width of a pair.
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TestTile(kind: CalibrationKind, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(OrcaIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(stringResource(kind.title), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                stringResource(kind.description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

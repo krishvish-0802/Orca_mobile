@@ -1,10 +1,12 @@
 package com.orcamobile.feature.devices
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.CenteredTabs
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.StatusCard
@@ -105,48 +110,95 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            state.problem?.let { problem ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(problem, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onIntent(PrinterIntent.DismissProblem) }) { Text(stringResource(R.string.devices_ok)) }
+        // Tabs instead of one long page: the print, the controls, the files, the console.
+        val status = state.status
+        val abilities = state.abilities
+        val tabs = buildList {
+            add(PrinterTab.PRINT)
+            if (status != null) {
+                val controls = abilities.fans.isNotEmpty() || abilities.speed != null || abilities.light || abilities.home || abilities.jog
+                if (status.heaters.isNotEmpty() || controls || status.filamentSlots.isNotEmpty()) add(PrinterTab.CONTROL)
+                if (abilities.files || abilities.history) add(PrinterTab.FILES)
+                if (abilities.console) add(PrinterTab.CONSOLE)
+            }
+        }
+        var chosen by rememberSaveable { mutableStateOf(PrinterTab.PRINT) }
+        val tab = chosen.takeIf { it in tabs } ?: PrinterTab.PRINT
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.problem?.let { problem ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(problem, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onIntent(PrinterIntent.DismissProblem) }) { Text(stringResource(R.string.devices_ok)) }
+                        }
+                    }
+                }
+                (status?.link as? PrinterLink.Offline)?.let { offline ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                        Text(
+                            offline.reason ?: stringResource(R.string.devices_offline_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        )
+                    }
+                }
+                status?.message?.let { message ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                        Text(message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().padding(12.dp))
                     }
                 }
             }
-            val status = state.status
-            if (status == null) {
-                Text(stringResource(R.string.devices_upload_only_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                return@Column
+            if (tabs.size > 1) {
+                CenteredTabs(
+                    titles = tabs.map { stringResource(it.label) },
+                    selected = tabs.indexOf(tab),
+                    onSelect = { chosen = tabs[it] },
+                )
             }
-            (status.link as? PrinterLink.Offline)?.let { offline ->
-                StatusCard(title = stringResource(R.string.devices_offline)) {
-                    Text(offline.reason ?: stringResource(R.string.devices_offline_body), style = MaterialTheme.typography.bodySmall)
+            FitColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                if (status == null) {
+                    Text(stringResource(R.string.devices_upload_only_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    return@FitColumn
                 }
-            }
-            status.message?.let { message ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                    Text(message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().padding(12.dp))
+                val online = status.link == PrinterLink.Online
+                when (tab) {
+                    PrinterTab.PRINT -> {
+                        if (abilities.camera) CameraCard(state.camera, enabled = online) { onIntent(PrinterIntent.ToggleCamera) }
+                        JobCard(status, abilities, state.watching, onIntent)
+                        listOfNotNull(status.model, status.firmware?.let { stringResource(R.string.devices_firmware, it) }).takeIf { it.isNotEmpty() }?.let {
+                            Text(
+                                it.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                    }
+                    PrinterTab.CONTROL -> {
+                        if (status.heaters.isNotEmpty()) TemperatureCard(status.heaters, abilities.heaters, onIntent)
+                        if (abilities.fans.isNotEmpty() || abilities.speed != null || abilities.light || abilities.home || abilities.jog) {
+                            ControlsCard(status, abilities, onIntent)
+                        }
+                        if (status.filamentSlots.isNotEmpty()) FilamentCard(status)
+                    }
+                    PrinterTab.FILES -> {
+                        if (abilities.files) FilesCard(state.files, onIntent, canPrint = !status.machine.active && online)
+                        if (abilities.history) HistoryCard(state.history) { onIntent(PrinterIntent.LoadHistory) }
+                    }
+                    PrinterTab.CONSOLE -> ConsoleCard(state.console, abilities.consoleOutput, enabled = online, onIntent)
                 }
-            }
-            if (state.abilities.camera) CameraCard(state.camera, enabled = status.link == PrinterLink.Online) { onIntent(PrinterIntent.ToggleCamera) }
-            JobCard(status, state.abilities, state.watching, onIntent)
-            if (status.heaters.isNotEmpty()) TemperatureCard(status.heaters, state.abilities.heaters, onIntent)
-            if (state.abilities.fans.isNotEmpty() || state.abilities.speed != null || state.abilities.light || state.abilities.home || state.abilities.jog) {
-                ControlsCard(status, state.abilities, onIntent)
-            }
-            if (status.filamentSlots.isNotEmpty()) FilamentCard(status)
-            if (state.abilities.files) FilesCard(state.files, onIntent, canPrint = !status.machine.active && status.link == PrinterLink.Online)
-            if (state.abilities.history) HistoryCard(state.history) { onIntent(PrinterIntent.LoadHistory) }
-            if (state.abilities.console) ConsoleCard(state.console, state.abilities.consoleOutput, enabled = status.link == PrinterLink.Online, onIntent)
-            listOfNotNull(status.model, status.firmware?.let { stringResource(R.string.devices_firmware, it) }).takeIf { it.isNotEmpty() }?.let {
-                Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+/** The printer page's tabs. */
+private enum class PrinterTab(@StringRes val label: Int) {
+    PRINT(R.string.devices_tab_print),
+    CONTROL(R.string.devices_tab_control),
+    FILES(R.string.devices_tab_files),
+    CONSOLE(R.string.devices_tab_console),
 }
 
 @Composable

@@ -2,21 +2,26 @@ package com.orcamobile.feature.home
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,25 +38,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
-import com.orcamobile.core.designsystem.component.SectionHeader
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
+import com.orcamobile.core.domain.printer.ChosenPrinter
 import com.orcamobile.core.model.EngineInfo
+import com.orcamobile.core.model.MachineState
 import com.orcamobile.core.model.PresetKind
+import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.PrinterState
 
 @Composable
 fun HomeRoute(
@@ -114,14 +126,8 @@ fun HomeScreen(
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     Scaffold { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        // One screen, no scrolling: the start, Discover, and the printer.
+        FitColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
             Header(state.engine)
             UpdateCard(state.update, onIntent)
             if (state.engine is EngineUiState.Ready) {
@@ -134,14 +140,18 @@ fun HomeScreen(
                         onClick = onOpenDiscover,
                     )
                 }
-                PrinterSection(
-                    state.printerSetup,
+                PrinterCard(
+                    printer = state.printer,
+                    setup = state.printerSetup,
                     onChoose = { choosing = it },
-                    onOpenSettings = onOpenSettings,
-                    onOpenSetup = onOpenSetup,
                     onOpenPrinters = onOpenPrinters,
+                    onOpenSettings = onOpenSettings,
                     onOpenCalibration = onOpenCalibration,
                 )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.home_run_setup))
+                }
             }
         }
     }
@@ -219,15 +229,15 @@ private fun Header(engine: EngineUiState) {
 @Composable
 private fun StartCard(state: HomeUiState, onIntent: (HomeIntent) -> Unit, onPickModel: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(R.string.home_open_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Text(
                 stringResource(R.string.home_open_description),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             if (state.importing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -251,75 +261,166 @@ private fun StartCard(state: HomeUiState, onIntent: (HomeIntent) -> Unit, onPick
     }
 }
 
+/**
+ * The printer, all in one place: the one prints go to and what it's doing
+ * (tap for every printer), the presets slices use, and their settings.
+ */
 @Composable
-private fun PrinterSection(
+private fun PrinterCard(
+    printer: ChosenPrinter?,
     setup: PrinterSetupUiState,
     onChoose: (PresetField) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenSetup: () -> Unit,
     onOpenPrinters: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenCalibration: () -> Unit,
 ) {
-    SectionHeader(stringResource(R.string.home_printer_title))
-    val notChosen = stringResource(R.string.home_not_chosen)
-    val chevron: @Composable RowScope.() -> Unit = {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ConnectedPrinterRow(printer, onOpenPrinters)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 4.dp))
+            val notChosen = stringResource(R.string.home_not_chosen)
+            val tiles = listOf(
+                Triple(PresetField.VENDOR, R.string.home_printer_vendor, setup.vendor to setup.vendors.isNotEmpty()),
+                Triple(PresetField.PRINTER, R.string.home_printer_printer, setup.printer to setup.printers.isNotEmpty()),
+                Triple(PresetField.PROCESS, R.string.home_printer_process, setup.process to setup.processes.isNotEmpty()),
+                Triple(PresetField.FILAMENT, R.string.home_printer_filament, setup.filament to setup.filaments.isNotEmpty()),
+            )
+            // Two by two: vendor and printer, then process and filament.
+            for (pair in tiles.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((field, label, value) in pair) {
+                        val (selected, available) = value
+                        PresetTile(stringResource(label), selected ?: notChosen, available, Modifier.weight(1f)) { onChoose(field) }
+                    }
+                }
+            }
+            when {
+                setup.loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                setup.error != null -> Text(setup.error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                setup.selection == null -> Text(
+                    stringResource(R.string.home_printer_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.home_print_settings), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                }
+                FilledTonalButton(onClick = onOpenCalibration, enabled = setup.selection != null, modifier = Modifier.weight(1f)) {
+                    Icon(OrcaIcons.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.home_calibration), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                }
+            }
+        }
     }
-    val rows = listOf(
-        Triple(PresetField.VENDOR, R.string.home_printer_vendor, setup.vendor to setup.vendors.isNotEmpty()),
-        Triple(PresetField.PRINTER, R.string.home_printer_printer, setup.printer to setup.printers.isNotEmpty()),
-        Triple(PresetField.PROCESS, R.string.home_printer_process, setup.process to setup.processes.isNotEmpty()),
-        Triple(PresetField.FILAMENT, R.string.home_printer_filament, setup.filament to setup.filaments.isNotEmpty()),
+}
+
+/** The printer prints go to and what it's doing; a tap opens every printer. */
+@Composable
+private fun ConnectedPrinterRow(printer: ChosenPrinter?, onOpenPrinters: () -> Unit) {
+    Surface(onClick = onOpenPrinters, shape = MaterialTheme.shapes.large, color = Color.Transparent) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val state = printer?.state
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (printer == null) Icons.Filled.Add else Icons.Filled.Build, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    printer?.printer?.name ?: stringResource(R.string.home_printer_add),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when {
+                        printer == null -> stringResource(R.string.home_printer_add_description)
+                        state == null -> stringResource(R.string.home_printer_upload_only)
+                        else -> printerStatus(state)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state?.machine == MachineState.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val progress = state?.job?.progress?.takeIf { state.machine.printing }
+                if (progress != null) LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+            if (printer != null && printer.count > 1) {
+                Text(
+                    pluralStringResource(R.plurals.home_printers_count, printer.count, printer.count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A preset to choose: what it is, and the one chosen. */
+@Composable
+private fun PresetTile(label: String, value: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private val MachineState.printing: Boolean
+    get() = this == MachineState.PRINTING || this == MachineState.PAUSING || this == MachineState.PAUSED || this == MachineState.PREPARING
+
+/** What the printer is doing, in a line: its state, and how far a print has got. */
+@Composable
+private fun printerStatus(state: PrinterState): String {
+    val base = when (state.link) {
+        PrinterLink.Connecting -> return stringResource(R.string.home_printer_connecting)
+        is PrinterLink.Offline -> return stringResource(R.string.home_printer_offline)
+        PrinterLink.Online -> stringResource(
+            when (state.machine) {
+                MachineState.UNKNOWN -> R.string.home_printer_online
+                MachineState.IDLE -> R.string.home_printer_idle
+                MachineState.PREPARING -> R.string.home_printer_preparing
+                MachineState.PRINTING -> R.string.home_printer_printing
+                MachineState.PAUSING, MachineState.PAUSED -> R.string.home_printer_paused
+                MachineState.STOPPING, MachineState.CANCELLED -> R.string.home_printer_stopped
+                MachineState.FINISHED -> R.string.home_printer_finished
+                MachineState.ERROR -> R.string.home_printer_error
+                MachineState.BUSY -> R.string.home_printer_busy
+            },
+        )
+    }
+    val job = state.job?.takeIf { state.machine.printing } ?: return base
+    val parts = listOfNotNull(
+        base,
+        job.progress?.let { "${(it * 100).toInt()}%" },
+        job.remainingSeconds?.let { stringResource(R.string.home_printer_left, hoursMinutes(it)) },
     )
-    ListGroup(items = rows) { (field, label, value) ->
-        val (selected, available) = value
-        ListRow(
-            title = stringResource(label),
-            supporting = selected ?: notChosen,
-            enabled = available,
-            onClick = { onChoose(field) },
-            trailing = chevron,
-        )
-    }
-    when {
-        setup.loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        setup.error != null -> Text(setup.error.orEmpty(), color = MaterialTheme.colorScheme.error)
-        setup.selection == null -> Text(
-            stringResource(R.string.home_printer_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
-    ListGroup(items = listOf(Unit)) {
-        ListRow(
-            title = stringResource(R.string.home_print_settings),
-            supporting = stringResource(R.string.home_print_settings_description),
-            leading = { Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = onOpenSettings,
-            trailing = chevron,
-        )
-    }
-    ListGroup(items = listOf(Unit)) {
-        ListRow(
-            title = stringResource(R.string.home_printers),
-            supporting = stringResource(R.string.home_printers_description),
-            leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = onOpenPrinters,
-            trailing = chevron,
-        )
-    }
-    ListGroup(items = listOf(Unit)) {
-        ListRow(
-            title = stringResource(R.string.home_calibration),
-            supporting = stringResource(R.string.home_calibration_description),
-            leading = { Icon(OrcaIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = onOpenCalibration,
-            enabled = setup.selection != null,
-            trailing = chevron,
-        )
-    }
-    TextButton(onClick = onOpenSetup) { Text(stringResource(R.string.home_run_setup)) }
+    return parts.joinToString(" · ")
+}
+
+private fun hoursMinutes(seconds: Long): String {
+    val minutes = (seconds + 59) / 60
+    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
 }
 
 @Preview

@@ -8,13 +8,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -41,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
@@ -51,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -502,6 +508,8 @@ fun PrepareScreen(
     plateCovered: Boolean = false,
 ) {
     // A GL surface can't be blurred: a still of it goes on top while covered.
+    var sliceDetails by rememberSaveable { mutableStateOf(false) }
+    var sending by rememberSaveable { mutableStateOf(false) }
     var stillRequest by remember { mutableIntStateOf(0) }
     var plateStill by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(plateCovered) {
@@ -533,9 +541,12 @@ fun PrepareScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        // No page to scroll: the plate takes what the dock below leaves it.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        val panelMax = maxHeight * PANEL_SHARE
+        Column(Modifier.fillMaxSize()) {
             val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
-            Box(Modifier.fillMaxWidth().weight(0.55f)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -712,15 +723,17 @@ fun PrepareScreen(
                 PlateStrip(state, onIntent, Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.45f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 PresetBar(state, onIntent, onOpenSettings)
+                // The selected object's or the tool's panel, up to a share of the screen; it
+                // only scrolls on a screen too short for it.
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = panelMax).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                 if (preview == null && state.meshTool == MeshTool.CUT) {
                     CutPanel(cut, state.selectedObjectName.orEmpty(), onCutIntent)
                 } else if (preview == null && state.meshTool == MeshTool.LAYERS) {
@@ -772,8 +785,143 @@ fun PrepareScreen(
                 (state.preview as? PreviewUiState.Failed)?.let {
                     Text(stringResource(R.string.prepare_preview_failed, it.message), color = MaterialTheme.colorScheme.error)
                 }
-                SliceCard(state, onIntent, onOpenSetting)
-                if (state.slice is SliceUiState.Done) PrintHostCard(state.printHost, state.choices, onIntent)
+                }
+                SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true })
+            }
+        }
+        }
+    }
+    if (sliceDetails && (state.slice is SliceUiState.Done || state.slice is SliceUiState.Failed)) SliceDetailsSheet(state, onIntent, onOpenSetting) { sliceDetails = false }
+    if (sending && state.slice is SliceUiState.Done) {
+        ModalBottomSheet(onDismissRequest = { sending = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                PrintHostCard(state.printHost, state.choices, onIntent)
+            }
+        }
+    }
+}
+
+/** At most this share of the screen goes to the object's or tool's panel; the plate keeps the rest. */
+private const val PANEL_SHARE = 0.42f
+
+/**
+ * Slicing in one line: what there is to know (tap it for the details) and the
+ * next step: slice, cancel, or send what was sliced.
+ */
+@Composable
+private fun SliceBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onDetails: () -> Unit, onSend: () -> Unit) {
+    val slice = state.slice
+    val running = slice is SliceUiState.Running
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (slice is SliceUiState.Running) {
+            LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val (headline, detail) = sliceSummary(state)
+            val failed = slice is SliceUiState.Failed
+            val hasDetails = slice is SliceUiState.Done || (failed && (slice as SliceUiState.Failed).details.isNotEmpty())
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = hasDetails, onClick = onDetails)
+                    .padding(vertical = 4.dp, horizontal = 4.dp),
+            ) {
+                Text(
+                    headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                detail?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (slice is SliceUiState.Done && slice.warnings.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            when {
+                running -> TonalPillButton(text = stringResource(R.string.prepare_slice_cancel), onClick = { onIntent(PrepareIntent.CancelSlice) })
+                slice is SliceUiState.Done -> PrimaryPillButton(text = stringResource(R.string.prepare_send), onClick = onSend)
+                else -> {
+                    if (state.plates.size > 1) {
+                        TonalPillButton(
+                            text = stringResource(R.string.prepare_slice_all),
+                            onClick = { onIntent(PrepareIntent.SliceAll) },
+                            enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
+                        )
+                    }
+                    PrimaryPillButton(
+                        text = stringResource(R.string.prepare_slice_short),
+                        onClick = { onIntent(PrepareIntent.Slice) },
+                        enabled = state.project != null && state.instancesOn(state.currentPlate) > 0,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The slice bar's line and, under it, the smaller one (or none). */
+@Composable
+private fun sliceSummary(state: PrepareUiState): Pair<String, String?> = when (val slice = state.slice) {
+    SliceUiState.Idle -> when {
+        state.presets == null -> stringResource(R.string.prepare_slice_no_presets_short) to null
+        else -> state.project?.let { project ->
+            stringResource(R.string.prepare_model_info, project.objects.size, project.objects.sumOf { it.triangles }) to null
+        } ?: ("" to null)
+    }
+    is SliceUiState.Running -> {
+        val all = state.slicingAll
+        (if (all == null) "${slice.percent}% · ${slice.message}" else stringResource(R.string.prepare_slice_plate_of, all.first, all.second, slice.percent, slice.message)) to null
+    }
+    is SliceUiState.Done -> {
+        val statistics = slice.statistics
+        val minutes = (statistics.printTimeSeconds / 60).toInt()
+        stringResource(
+            R.string.prepare_slice_summary,
+            minutes / 60,
+            minutes % 60,
+            String.format(Locale.ROOT, "%.1f", statistics.filamentUsedGrams),
+            statistics.layerCount,
+        ) to if (slice.warnings.isEmpty()) {
+            stringResource(R.string.prepare_slice_see_details)
+        } else {
+            pluralStringResource(R.plurals.prepare_slice_checks, slice.warnings.size, slice.warnings.size)
+        }
+    }
+    SliceUiState.Canceled -> stringResource(R.string.prepare_slice_canceled) to null
+    is SliceUiState.Failed -> slice.message to stringResource(R.string.prepare_slice_see_details).takeIf { slice.details.isNotEmpty() }
+}
+
+/** What slicing found: the statistics and what to check, with their fixes. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SliceDetailsSheet(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSetting: (String) -> Unit, onDismiss: () -> Unit) {
+    val onFix: (SliceFix) -> Unit = { fix ->
+        onDismiss()
+        if (fix is SliceFix.OpenSetting) onOpenSetting(fix.key) else onIntent(PrepareIntent.ApplySliceFix(fix))
+    }
+    val objects = state.project?.objects.orEmpty()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.prepare_slice_details_title), style = MaterialTheme.typography.titleLarge)
+            when (val slice = state.slice) {
+                is SliceUiState.Done -> {
+                    SliceStatisticsView(slice.statistics)
+                    SliceMessagesView(slice.warnings, objects, onFix)
+                }
+                is SliceUiState.Failed -> {
+                    Text(slice.message, color = MaterialTheme.colorScheme.error)
+                    SliceMessagesView(slice.details, objects, onFix)
+                }
+                else -> Unit
             }
         }
     }
@@ -958,82 +1106,6 @@ private fun ToolpathColoring.labelRes(): Int = when (this) {
     ToolpathColoring.VolumetricFlowRate -> R.string.prepare_coloring_flow
     ToolpathColoring.LayerTime -> R.string.prepare_coloring_layer_time
     ToolpathColoring.Filament -> R.string.prepare_coloring_filament
-}
-
-@Composable
-private fun SliceCard(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSetting: (String) -> Unit = {}) {
-    val onFix: (SliceFix) -> Unit = { fix ->
-        if (fix is SliceFix.OpenSetting) onOpenSetting(fix.key) else onIntent(PrepareIntent.ApplySliceFix(fix))
-    }
-    val objects = state.project?.objects.orEmpty()
-    StatusCard(title = stringResource(R.string.prepare_slice_title)) {
-        if (state.presets == null) {
-            Text(stringResource(R.string.prepare_slice_no_presets), style = MaterialTheme.typography.bodySmall)
-        }
-        if (state.changedSettings > 0) {
-            Text(
-                stringResource(R.string.prepare_settings_changed, state.changedSettings),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        state.project?.let { project ->
-            val triangles = project.objects.sumOf { it.triangles }
-            Text(
-                stringResource(R.string.prepare_model_info, project.objects.size, triangles),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        when (val slice = state.slice) {
-            SliceUiState.Idle -> Unit
-            is SliceUiState.Running -> {
-                LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-                val all = state.slicingAll
-                Text(
-                    if (all == null) {
-                        "${slice.percent}% · ${slice.message}"
-                    } else {
-                        stringResource(R.string.prepare_slice_plate_of, all.first, all.second, slice.percent, slice.message)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            is SliceUiState.Done -> {
-                SliceStatisticsView(slice.statistics)
-                SliceMessagesView(slice.warnings, objects, onFix)
-            }
-            SliceUiState.Canceled -> Text(stringResource(R.string.prepare_slice_canceled))
-            is SliceUiState.Failed -> if (slice.details.isEmpty()) {
-                Text(slice.message, color = MaterialTheme.colorScheme.error)
-            } else {
-                SliceMessagesView(slice.details, objects, onFix)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val running = state.slice is SliceUiState.Running
-            if (running) {
-                TonalPillButton(
-                    text = stringResource(R.string.prepare_slice_cancel),
-                    onClick = { onIntent(PrepareIntent.CancelSlice) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (!running && state.plates.size > 1) {
-                TonalPillButton(
-                    text = stringResource(R.string.prepare_slice_all),
-                    onClick = { onIntent(PrepareIntent.SliceAll) },
-                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            PrimaryPillButton(
-                text = stringResource(R.string.prepare_slice_action),
-                onClick = { onIntent(PrepareIntent.Slice) },
-                enabled = state.project != null && !running && state.instancesOn(state.currentPlate) > 0,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
 }
 
 @Composable

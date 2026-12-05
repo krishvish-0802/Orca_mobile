@@ -9,6 +9,7 @@ import com.orcamobile.core.domain.presets.PresetChange
 import com.orcamobile.core.domain.presets.PresetPicker
 import com.orcamobile.core.domain.presets.PresetSwitcher
 import com.orcamobile.core.domain.presets.UnsavedChoice
+import com.orcamobile.core.domain.printer.WatchChosenPrinterUseCase
 import com.orcamobile.core.domain.update.AppUpdates
 import com.orcamobile.core.domain.usecase.GetEngineStatusUseCase
 import com.orcamobile.core.model.AppUpdate
@@ -35,6 +36,7 @@ class HomeViewModel @Inject constructor(
     private val updates: AppUpdates,
     private val switcher: PresetSwitcher,
     private val settings: UserSettingsRepository,
+    private val watchPrinter: WatchChosenPrinterUseCase,
 ) : ViewModel() {
 
     private var lastCheck = 0L
@@ -56,6 +58,7 @@ class HomeViewModel @Inject constructor(
                 presets.load()
             }
             viewModelScope.launch { presets.choices.collect { choices -> _state.update { it.copy(printerSetup = choices) } } }
+            viewModelScope.launch { watchPrinter().collect { printer -> _state.update { it.copy(printer = printer) } } }
         }
     }
 

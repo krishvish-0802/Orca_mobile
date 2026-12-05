@@ -13,7 +13,6 @@
     <string name="home_not_chosen">Not chosen</string>
     <string name="home_search">Search</string>
     <string name="home_print_settings">Print settings</string>
-    <string name="home_print_settings_description">Layer height, walls, infill, supports, temperatures…</string>
     <string name="home_open_title">Start a print</string>
     <string name="home_open_description">Open an STL, 3MF, OBJ or STEP file to place it on the plate and slice it on this phone.</string>
     <string name="home_open_model">Open model</string>
@@ -28,10 +27,26 @@
     <string name="home_update_retry">Try again</string>
     <string name="home_preset_yours">Yours</string>
     <string name="home_run_setup">Set up printer and filaments</string>
-    <string name="home_printers">Printers</string>
-    <string name="home_printers_description">Status, camera and controls of your printers</string>
     <string name="home_discover">Discover models</string>
     <string name="home_discover_description">MakerWorld and Printables: find a model, open it on the plate</string>
     <string name="home_calibration">Calibration</string>
-    <string name="home_calibration_description">Test prints to tune temperature, flow, pressure advance and more</string>
+    <string name="home_printer_add">Add your printer</string>
+    <string name="home_printer_add_description">Send prints to it and follow them from here</string>
+    <string name="home_printer_upload_only">Ready to receive prints</string>
+    <string name="home_printer_connecting">Connecting…</string>
+    <string name="home_printer_offline">Not reachable</string>
+    <string name="home_printer_online">Connected</string>
+    <string name="home_printer_idle">Ready</string>
+    <string name="home_printer_preparing">Getting ready</string>
+    <string name="home_printer_printing">Printing</string>
+    <string name="home_printer_paused">Paused</string>
+    <string name="home_printer_stopped">Stopped</string>
+    <string name="home_printer_finished">Finished</string>
+    <string name="home_printer_error">Needs attention</string>
+    <string name="home_printer_busy">Busy</string>
+    <string name="home_printer_left">%1$s left</string>
+    <plurals name="home_printers_count">
+        <item quantity="one">%1$d printer</item>
+        <item quantity="other">%1$d printers</item>
+    </plurals>
 </resources>

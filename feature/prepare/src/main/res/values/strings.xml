@@ -330,11 +330,7 @@
     </plurals>
     <string name="prepare_copies_fill">Fill the bed</string>
     <string name="prepare_copies_fill_hint">Adds as many copies as fit in the free space. Other objects stay where they are.</string>
-    <string name="prepare_settings_changed">%1$d settings changed from the presets</string>
-    <string name="prepare_slice_title">Slice</string>
-    <string name="prepare_slice_no_presets">No printer chosen: slicing with the engine defaults on a generic 220 mm bed. Choose a printer above.</string>
     <string name="prepare_model_info">%1$d object(s), %2$d triangles</string>
-    <string name="prepare_slice_action">Slice plate</string>
     <string name="prepare_slice_cancel">Cancel</string>
     <string name="prepare_slice_canceled">Slicing canceled.</string>
     <string name="prepare_stats_time">Estimated print time: %1$d h %2$02d min</string>
@@ -560,4 +556,14 @@
     <string name="prepare_project_presets_use">Use them</string>
     <string name="prepare_project_presets_keep">Keep mine</string>
     <string name="prepare_leave_stay">Stay</string>
+    <string name="prepare_slice_short">Slice</string>
+    <string name="prepare_send">Send</string>
+    <string name="prepare_slice_no_presets_short">No printer chosen: the engine defaults are used</string>
+    <string name="prepare_slice_summary">%1$d h %2$02d min · %3$s g · %4$d layers</string>
+    <string name="prepare_slice_see_details">Tap for details</string>
+    <string name="prepare_slice_details_title">Slice details</string>
+    <plurals name="prepare_slice_checks">
+        <item quantity="one">%1$d thing to check · tap to see it</item>
+        <item quantity="other">%1$d things to check · tap to see them</item>
+    </plurals>
 </resources>

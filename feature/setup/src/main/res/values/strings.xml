@@ -22,4 +22,5 @@
     <string name="setup_connection_api_key">API key (if it asks for one)</string>
     <string name="setup_connection_test">Test</string>
     <string name="setup_connection_later">You can leave this empty and add it later on the slice screen.</string>
+    <string name="setup_connection_type">Connection</string>
 </resources>

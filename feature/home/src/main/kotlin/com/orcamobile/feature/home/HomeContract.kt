@@ -2,6 +2,7 @@ package com.orcamobile.feature.home
 
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.presets.UnsavedPrompt
+import com.orcamobile.core.domain.printer.ChosenPrinter
 import com.orcamobile.core.model.AppUpdate
 import com.orcamobile.core.model.EngineInfo
 import com.orcamobile.core.model.PresetChoices
@@ -10,6 +11,8 @@ import com.orcamobile.core.model.PresetChoices
 data class HomeUiState(
     val engine: EngineUiState = EngineUiState.Loading,
     val printerSetup: PrinterSetupUiState = PrinterSetupUiState(),
+    /** The printer prints go to and what it's doing; null until one is added. */
+    val printer: ChosenPrinter? = null,
     val importing: Boolean = false,
     val importError: String? = null,
     /** A newer build of the app on GitHub, and how getting it is going. */
