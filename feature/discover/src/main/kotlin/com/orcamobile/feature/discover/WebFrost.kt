@@ -84,8 +84,9 @@ internal fun WebFrost(
             .graphicsLayer { alpha = shown }
             .drawWithContent {
                 val path = Path().apply { bands.forEach { addRect(it) } }
+                val content = this
                 clipPath(path) {
-                    drawContent()
+                    content.drawContent()
                     drawRect(tint)
                 }
                 // A hairline where each band meets the page.
