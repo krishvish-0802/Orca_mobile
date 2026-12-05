@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,7 +43,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -98,7 +96,6 @@ import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassIconButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
-import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -520,6 +517,7 @@ fun PrepareScreen(
 ) {
     // A GL surface can't be blurred: a still of it goes on top while covered.
     var sliceDetails by rememberSaveable { mutableStateOf(false) }
+    var dockOpen by rememberSaveable { mutableStateOf(false) }
     var sending by rememberSaveable { mutableStateOf(false) }
     var stillRequest by remember { mutableIntStateOf(0) }
     var plateStill by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -553,12 +551,18 @@ fun PrepareScreen(
             )
         },
     ) { padding ->
-        // No page to scroll: the plate takes what the dock below leaves it.
+        // The plate gets the screen; the dock floats over its bottom, folded to a slim bar
+        // (presets at a glance and the slice button) until pulled up or tapped open.
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
         val panelMax = maxHeight * PANEL_SHARE
-        Column(Modifier.fillMaxSize()) {
-            val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
+        val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
+        // A tool or the preview needs its panel: the dock opens for it.
+        val needsPanel = preview != null || state.meshTool != null || state.paint != null
+        LaunchedEffect(needsPanel) { if (needsPanel) dockOpen = true }
+        var peek by remember { mutableIntStateOf(0) }
+        val peekDp = with(LocalDensity.current) { peek.toDp() }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().padding(bottom = peekDp)) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -701,25 +705,6 @@ fun PrepareScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
-                val selectedName = state.selectedObjectName
-                if (preview == null && selectedName != null && state.plateTask == null && state.plateNotice == null && !state.layingOnFace) {
-                    Text(
-                        if (state.group.isEmpty()) {
-                            stringResource(R.string.prepare_selection_hint, selectedName)
-                        } else {
-                            pluralStringResource(R.plurals.prepare_group_hint, state.selected.size, state.selected.size)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp)
-                            .widthIn(max = 220.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.small)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
                 if (state.loading || state.preview is PreviewUiState.Loading) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
                 }
@@ -731,20 +716,17 @@ fun PrepareScreen(
                     )
                 }
             }
-            if (state.project != null) {
-                PlateStrip(state, onIntent, Modifier.fillMaxWidth().padding(vertical = 4.dp))
-            }
-            // The dock: one pane of glass under the plate, growing and shrinking with a spring.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glass(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .animateContentSize(OrcaMotion.smooth())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Dock(
+                open = dockOpen,
+                onOpenChange = { dockOpen = it },
+                summary = dockSummary(state),
+                onFolded = { peek = it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                PresetBar(state, onIntent, onOpenSettings)
+                if (state.project != null) PlateStrip(state, onIntent, Modifier.fillMaxWidth())
+                PresetBar(state, onIntent)
                 // The selected object's or the tool's panel, up to a share of the screen; it
                 // only scrolls on a screen too short for it.
                 Column(
@@ -803,7 +785,6 @@ fun PrepareScreen(
                     Text(stringResource(R.string.prepare_preview_failed, it.message), color = MaterialTheme.colorScheme.error)
                 }
                 }
-                SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true })
             }
         }
         }
@@ -819,7 +800,7 @@ fun PrepareScreen(
 }
 
 /** At most this share of the screen goes to the object's or tool's panel; the plate keeps the rest. */
-private const val PANEL_SHARE = 0.42f
+private const val PANEL_SHARE = 0.45f
 
 /**
  * Slicing in one line: what there is to know (tap it for the details) and the
@@ -993,7 +974,7 @@ private enum class PresetField(val kind: PresetKind?) {
  * filament chips (shared with the start screen) and the way into every setting.
  */
 @Composable
-private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSettings: () -> Unit) {
+private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     val choices = state.choices
     CenteredScrollRow(contentPadding = PaddingValues(0.dp)) {
@@ -1010,17 +991,6 @@ private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, 
             enabled = choices.processes.isNotEmpty(),
             modified = PresetKind.PROCESS in state.modifiedKinds,
         ) { choosing = PresetField.PROCESS }
-        FilledTonalButton(onClick = onOpenSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                if (state.changedSettings > 0) {
-                    stringResource(R.string.prepare_all_settings_changed, state.changedSettings)
-                } else {
-                    stringResource(R.string.prepare_all_settings)
-                },
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
     }
     FilamentBar(choices, onIntent, modified = PresetKind.FILAMENT in state.modifiedKinds)
     if (choices.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

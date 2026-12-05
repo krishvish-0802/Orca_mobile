@@ -9,8 +9,6 @@
     <string name="prepare_preset_process">Process</string>
     <string name="prepare_preset_filament">Filament</string>
     <string name="prepare_preset_none">Choose</string>
-    <string name="prepare_all_settings">All settings</string>
-    <string name="prepare_all_settings_changed">All settings · %1$d changed</string>
     <string name="prepare_search">Search</string>
 
     <!-- Plate tools -->
@@ -370,7 +368,6 @@
     <string name="prepare_start_plate">Build plate</string>
     <string name="prepare_start_plate_textured">Textured Build Plate (Side A)</string>
     <string name="prepare_start_plate_smooth">Smooth Build Plate (Side B)</string>
-    <string name="prepare_selection_hint">%1$s selected · drag it to move, twist two fingers to turn it</string>
     <!-- Plates -->
     <string name="prepare_plate_add">Add plate</string>
     <string name="prepare_plate_settings">Plate settings</string>
@@ -517,10 +514,6 @@
     <string name="prepare_align_distribute_y">Space evenly ↕</string>
     <string name="prepare_align_hint">Left, centre and right line the objects up with the outermost of them, or with the plate\'s edge or middle. Space evenly keeps the outer two and spreads the rest between them.</string>
     <string name="prepare_align_hint_few">Long-press more objects to select them together; with three or more they can be spaced evenly.</string>
-    <plurals name="prepare_group_hint">
-        <item quantity="one">%d object selected · long-press another to add it</item>
-        <item quantity="other">%d objects selected · drag to move them, twist to turn them, long-press one to add or remove it</item>
-    </plurals>
     <string name="prepare_undo">Undo (two-finger tap)</string>
     <string name="prepare_redo">Redo (three-finger tap)</string>
     <string name="prepare_slice_message_error">Can\'t slice</string>
