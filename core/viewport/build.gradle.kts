@@ -13,5 +13,6 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:engine"))
+    implementation(project(":core:designsystem"))
     implementation(libs.kotlinx.coroutines.android)
 }

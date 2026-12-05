@@ -9,12 +9,12 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +54,7 @@ import com.orcamobile.core.model.CutRequest
 import com.orcamobile.core.model.EmbossTarget
 import com.orcamobile.core.model.FeaturePick
 import com.orcamobile.core.model.InstanceRef
+import com.orcamobile.core.model.InstanceTransform
 import com.orcamobile.core.model.MeasureOutcome
 import com.orcamobile.core.model.MeasureRequest
 import com.orcamobile.core.model.PaintBrush
@@ -135,6 +136,8 @@ fun PlateViewport(
      * for all three. Drag a handle up or down.
      */
     handleMode: HandleMode = HandleMode.MOVE,
+    /** The selection's transform (or its picked part's): the values the rotate and scale wheels start from. */
+    handleTransform: InstanceTransform? = null,
     /**
      * Painting the selected object with this brush: one finger paints, two turn
      * and zoom the camera, and nothing moves. [onPainted] follows each stroke
@@ -601,35 +604,28 @@ fun PlateViewport(
         // The handles work on one object; a multi-selection moves and turns by touch.
         if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null && !surfaceTaps) {
             val onEdited = { currentOnPlateEdited() }
-            Row(
-                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                when (handleMode) {
-                    HandleMode.MOVE -> if (highlightedVolume != null) {
+            when (handleMode) {
+                HandleMode.MOVE -> if (highlightedVolume != null) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
                         DragHandle("Z", "↕", AXIS_COLORS[2], onEdited) { from, to, _ ->
                             surface.liftVolume(from.x, from.y, to.x, to.y)
                         }
                     }
-                    HandleMode.ROTATE -> for (axis in 0..2) {
-                        DragHandle(AXIS_NAMES[axis], "↻", AXIS_COLORS[axis], onEdited) { _, _, upDp ->
-                            surface.rotateAbout(axis, upDp * ROTATE_RADIANS_PER_DP)
-                        }
-                    }
-                    HandleMode.SCALE -> for (axis in -1..2) {
-                        val name = if (axis < 0) "All" else AXIS_NAMES[axis]
-                        val color = if (axis < 0) MaterialTheme.colorScheme.primary else AXIS_COLORS[axis]
-                        DragHandle(name, "⇕", color, onEdited) { _, _, upDp ->
-                            surface.scaleAlong(axis, exp(upDp * SCALE_PER_DP))
-                        }
-                    }
                 }
+                // Turning and sizing: a thumbwheel along the plate's foot.
+                HandleMode.ROTATE, HandleMode.SCALE -> TransformWheel(
+                    mode = handleMode,
+                    transform = handleTransform,
+                    surface = surface,
+                    onEdited = onEdited,
+                    axisColours = AXIS_COLORS,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 480.dp).fillMaxWidth(),
+                )
             }
         }
     }
 }
 
-private val AXIS_NAMES = listOf("X", "Y", "Z")
 
 /** How far from an object's outline a tap still places a brim ear on it, mm. */
 private const val EAR_SNAP_MM = 8f
@@ -645,9 +641,6 @@ data class BrimEarTap(val bedX: Double, val bedY: Double, val x: Double?, val y:
 
 /** The desktop's axis colours: X red, Y green, Z blue. */
 private val AXIS_COLORS = listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5))
-
-/** A full turn for a drag of about 600 dp. */
-private val ROTATE_RADIANS_PER_DP = (2 * PI / 600).toFloat()
 
 /** Doubling for a drag of about 140 dp up, halving for 140 dp down. */
 private const val SCALE_PER_DP = 0.005f

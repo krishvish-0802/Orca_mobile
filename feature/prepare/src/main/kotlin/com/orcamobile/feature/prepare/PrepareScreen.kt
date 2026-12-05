@@ -583,6 +583,7 @@ fun PrepareScreen(
                     onLaidOnFace = { onIntent(PrepareIntent.LaidOnFace(it)) },
                     highlightedVolume = list.selectedVolume,
                     handleMode = state.handleMode,
+                    handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
                     paint = state.paint,
                     paintPalette = state.paint?.let { paletteFor(it.kind, state.choices.slotColoursOrDefault()) }.orEmpty(),
                     // Parts in their filament's colour, as the desktop draws them, one filament or several.
@@ -641,7 +642,9 @@ fun PrepareScreen(
                 plateStill?.let { still ->
                     Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                 }
-                if (state.project != null && preview == null && state.paint == null && state.meshTool == null) {
+                // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
+                val wheel = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
+                if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel) {
                     PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(8.dp))
                 }
                 val gestureHint = when {
