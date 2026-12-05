@@ -343,7 +343,6 @@ private fun TabsHeader(state: SettingsUiState, onIntent: (SettingsIntent) -> Uni
                 selected = state.pageIndex,
                 onSelect = { onIntent(SettingsIntent.SelectPage(it)) },
             )
-            }
         }
         // How much to show: as wide as the Process / Filament / Printer row above it.
         val modes = listOf(OptionMode.SIMPLE, OptionMode.ADVANCED, OptionMode.EXPERT)
