@@ -138,6 +138,18 @@ class DiscoverViewModelTest {
     }
 
     @Test
+    fun `a cookie question the site can't show is asked here, and the answer goes to that site's page`() = runTest {
+        val vm = DiscoverViewModel(downloader)
+        vm.onIntent(DiscoverIntent.ConsentStuck(ModelSite.PRINTABLES))
+        assertEquals(ModelSite.PRINTABLES, vm.state.value.consent)
+
+        vm.onIntent(DiscoverIntent.SelectSite(ModelSite.MAKERWORLD))
+        vm.onIntent(DiscoverIntent.AnswerConsent(accept = false))
+        assertEquals(DiscoverEvent.AnswerConsent(ModelSite.PRINTABLES, accept = false), vm.events.first())
+        assertNull(vm.state.value.consent)
+    }
+
+    @Test
     fun `failures say why`() = runTest {
         downloader.results += Result.failure(java.io.IOException("The site sent a web page instead of the file. Sign in"))
         val vm = DiscoverViewModel(downloader)

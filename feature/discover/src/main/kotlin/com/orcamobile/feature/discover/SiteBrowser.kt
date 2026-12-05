@@ -41,6 +41,8 @@ class SiteBrowser(
     context: Context,
     private val onIntent: (DiscoverIntent) -> Unit,
     private val onPage: (progress: Int, canGoBack: Boolean, url: String?) -> Unit,
+    /** The site's cookie question is up but can't be seen: [answerConsent] answers it. */
+    private val onConsentStuck: () -> Unit = {},
 ) {
     val view: WebView = WebView(context)
     private val main = Handler(Looper.getMainLooper())
@@ -102,6 +104,8 @@ class SiteBrowser(
             override fun onPageFinished(view: WebView, url: String?) {
                 note("page finished: $url")
                 view.evaluateJavascript(TAP_PROBE, null)
+                // The consent box comes a moment after the page.
+                for (delay in CONSENT_CHECKS) main.postDelayed(::checkConsent, delay)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -244,6 +248,29 @@ class SiteBrowser(
     }
 
     /**
+     * Whether a CookieYes consent question (Printables uses it) has darkened the
+     * page, taking every tap, while its box can't be seen: in the app it can
+     * come out with no height, leaving the page unusable.
+     */
+    private fun checkConsent() {
+        view.evaluateJavascript(CONSENT_CHECK) { result ->
+            if (result == "\"stuck\"") {
+                note("cookie question covering the page, its box not showing")
+                onConsentStuck()
+            }
+        }
+    }
+
+    /**
+     * Answers the site's cookie question as the user chose, by pressing the
+     * box's own button ([accept]: accept all, else reject the non-essential);
+     * if the box has no buttons, its covering layer is taken away.
+     */
+    fun answerConsent(accept: Boolean) {
+        view.evaluateJavascript("(${CONSENT_ANSWER})(${accept});") { result -> note("cookie question answered (${if (accept) "accept" else "reject"}): $result") }
+    }
+
+    /**
      * What's wrong with the page, as text to send: what the app saw happen, and
      * (if the page's script answers within a few seconds) what lies under the
      * finger, what covers the screen, and whether taps reach the page.
@@ -316,6 +343,33 @@ class SiteBrowser(
         const val BRIDGE = "OrcaFiles"
         const val MAX_PAGE_BYTES = 512L * 1024 * 1024
         const val MAX_EVENTS = 60
+        val CONSENT_CHECKS = listOf(1_500L, 4_000L, 9_000L)
+
+        /** "stuck" when CookieYes's overlay covers the page and its box shows no buttons to answer it. */
+        val CONSENT_CHECK = """
+            (function() {
+              const overlay = document.querySelector('.cky-overlay');
+              if (!overlay) return 'none';
+              const o = getComputedStyle(overlay), r = overlay.getBoundingClientRect();
+              if (o.display === 'none' || o.visibility === 'hidden' || r.width < innerWidth / 2 || r.height < innerHeight / 2) return 'none';
+              const seen = e => { if (!e) return false; const b = e.getBoundingClientRect(), s = getComputedStyle(e);
+                return b.width > 20 && b.height > 10 && s.visibility !== 'hidden' && s.display !== 'none' && b.bottom > 0 && b.top < innerHeight; };
+              const buttons = [...document.querySelectorAll('.cky-consent-container button, .cky-consent-container .cky-btn')];
+              return buttons.some(seen) ? 'shown' : 'stuck';
+            })();
+        """.trimIndent()
+
+        /** Presses CookieYes's accept or reject button, or takes the covering layer away if there is none. */
+        val CONSENT_ANSWER = """
+            function(accept) {
+              const button = document.querySelector(accept ? '.cky-btn-accept' : '.cky-btn-reject');
+              if (button) { button.click(); return 'pressed'; }
+              document.querySelectorAll('.cky-overlay').forEach(e => e.remove());
+              const box = document.querySelector('.cky-consent-container');
+              if (box) box.style.display = 'none';
+              return 'overlay removed';
+            }
+        """.trimIndent()
 
         /** Counts the taps that reach the page, and where they land. */
         val TAP_PROBE = """

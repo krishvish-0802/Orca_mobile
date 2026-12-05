@@ -9,6 +9,10 @@
     <string name="discover_home">Site home</string>
     <string name="discover_open_in_browser">Open in browser</string>
     <string name="discover_report">Page report</string>
+    <string name="discover_consent_title">%1$s is asking about cookies</string>
+    <string name="discover_consent_hint">Its question didn\'t show properly and was blocking the page. Answer here.</string>
+    <string name="discover_consent_reject">Reject non-essential</string>
+    <string name="discover_consent_accept">Accept all</string>
     <string name="discover_report_share">Share</string>
     <string name="discover_report_copy">Copy</string>
     <string name="discover_downloading">Downloading %1$s</string>

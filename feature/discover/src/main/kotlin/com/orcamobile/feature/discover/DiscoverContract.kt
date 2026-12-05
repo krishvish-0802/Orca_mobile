@@ -28,6 +28,8 @@ data class DiscoverUiState(
     /** Looking up the model's print profiles. */
     val loadingProfiles: Boolean = false,
     val profiles: ProfileChoice? = null,
+    /** A site whose cookie question covers the page but can't be seen: asked here instead. */
+    val consent: ModelSite? = null,
     val error: String? = null,
 ) {
     val selected get() = tray.filter { it.selected }
@@ -66,6 +68,12 @@ sealed interface DiscoverIntent {
 
     data object DismissProfiles : DiscoverIntent
 
+    /** [site]'s cookie question is up but can't be seen. */
+    data class ConsentStuck(val site: ModelSite) : DiscoverIntent
+
+    /** The cookie question was answered (accept all, or reject the non-essential). */
+    data class AnswerConsent(val accept: Boolean) : DiscoverIntent
+
     data object Cancel : DiscoverIntent
 
     data object DismissError : DiscoverIntent
@@ -86,4 +94,7 @@ sealed interface DiscoverEvent {
 
     /** Ask the page for a profile's 3MF link at [url], then download the file it names. */
     data class FetchProfileFile(val url: String, val title: String) : DiscoverEvent
+
+    /** Answer [site]'s cookie question in its page. */
+    data class AnswerConsent(val site: ModelSite, val accept: Boolean) : DiscoverEvent
 }

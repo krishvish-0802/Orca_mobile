@@ -69,6 +69,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
 
@@ -92,8 +93,12 @@ fun DiscoverRoute(
     val pages = remember { mutableStateMapOf<ModelSite, PageState>() }
     val browsers = remember {
         ModelSite.entries.associateWith { site ->
-            SiteBrowser(context, viewModel::onIntent) { percent, back, url -> pages[site] = PageState(percent, back, url) }
-                .also { it.start(site.home, viewModel.savedPages[site]) }
+            SiteBrowser(
+                context,
+                viewModel::onIntent,
+                onPage = { percent, back, url -> pages[site] = PageState(percent, back, url) },
+                onConsentStuck = { viewModel.onIntent(DiscoverIntent.ConsentStuck(site)) },
+            ).also { it.start(site.home, viewModel.savedPages[site]) }
         }
     }
     DisposableEffect(Unit) {
@@ -117,6 +122,7 @@ fun DiscoverRoute(
             val browser = browsers.getValue(viewModel.state.value.site)
             when (event) {
                 is DiscoverEvent.OpenModels -> onOpenModels(event.paths)
+                is DiscoverEvent.AnswerConsent -> browsers.getValue(event.site).answerConsent(event.accept)
                 is DiscoverEvent.FetchInPage -> browser.fetchInPage(event.url, event.name)
                 is DiscoverEvent.AskPage -> browser.fetchText(event.url) { viewModel.onIntent(DiscoverIntent.ProfilesAnswered(event.origin, it)) }
                 is DiscoverEvent.FetchProfileFile -> browser.fetchText(event.url) { answer ->
@@ -243,6 +249,7 @@ fun DiscoverScreen(
                     LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
                 }
             }
+            if (state.consent == state.site) ConsentBar(state.site, onIntent)
             pages(Modifier.weight(1f).fillMaxWidth())
             state.download?.let { DownloadBar(it) { onIntent(DiscoverIntent.Cancel) } }
             if (state.tray.isNotEmpty()) TrayBar(state, onIntent)
@@ -344,6 +351,24 @@ private fun ProfileSheet(choice: ProfileChoice, onIntent: (DiscoverIntent) -> Un
                         modifier = Modifier.fillMaxWidth().clickable { onIntent(DiscoverIntent.ChooseProfile(profile)) }.padding(vertical = 14.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The site's cookie question, asked here: its own box came out unseen while
+ * its dark layer took every tap.
+ */
+@Composable
+private fun ConsentBar(site: ModelSite, onIntent: (DiscoverIntent) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(stringResource(R.string.discover_consent_title, stringResource(site.label)), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.discover_consent_hint), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                TonalPillButton(stringResource(R.string.discover_consent_reject), onClick = { onIntent(DiscoverIntent.AnswerConsent(false)) })
+                TextButton(onClick = { onIntent(DiscoverIntent.AnswerConsent(true)) }) { Text(stringResource(R.string.discover_consent_accept)) }
             }
         }
     }

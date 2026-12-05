@@ -65,6 +65,8 @@ class DiscoverViewModel @Inject constructor(
             is DiscoverIntent.ProfilesAnswered -> profilesAnswered(intent)
             is DiscoverIntent.ChooseProfile -> chooseProfile(intent.profile)
             DiscoverIntent.DismissProfiles -> _state.update { it.copy(profiles = null) }
+            is DiscoverIntent.ConsentStuck -> _state.update { it.copy(consent = intent.site) }
+            is DiscoverIntent.AnswerConsent -> answerConsent(intent.accept)
             DiscoverIntent.Cancel -> cancel()
             DiscoverIntent.DismissError -> _state.update { it.copy(error = null) }
         }
@@ -143,6 +145,12 @@ class DiscoverViewModel @Inject constructor(
         viewModelScope.launch {
             _events.send(DiscoverEvent.FetchProfileFile(MakerWorld.profileFileUrl(choice.origin, profile.id), profile.title))
         }
+    }
+
+    private fun answerConsent(accept: Boolean) {
+        val site = _state.value.consent ?: return
+        _state.update { it.copy(consent = null) }
+        viewModelScope.launch { _events.send(DiscoverEvent.AnswerConsent(site, accept)) }
     }
 
     private fun cancel() {
