@@ -27,9 +27,12 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,15 @@ import kotlin.math.sqrt
  * none): pages keep their last content above it.
  */
 val LocalFloatingBarInset = staticCompositionLocalOf { 0.dp }
+
+/** Whether a page wants the floating tab bar out of the way (full screen) for now. */
+@Stable
+class FloatingBarState {
+    var hidden by mutableStateOf(false)
+}
+
+/** The floating tab bar's state, for a page to hide it while it goes full screen. */
+val LocalFloatingBar = staticCompositionLocalOf { FloatingBarState() }
 
 /** The pill shape: fully round ends. */
 val PillShape = RoundedCornerShape(percent = 50)

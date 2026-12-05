@@ -7,6 +7,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -50,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,9 +82,13 @@ import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.LocalFloatingBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.glass.PillShape
+import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
+import kotlinx.coroutines.delay
 
 /** What the page shows now, per site: load progress, back history, address. */
 private data class PageState(val progress: Int = 100, val canGoBack: Boolean = false, val url: String? = null)
@@ -204,62 +219,110 @@ fun DiscoverScreen(
         onIntent(DiscoverIntent.DismissError)
     }
     var menu by remember { mutableStateOf(false) }
+    // Full screen: the bars fold away a moment after a site is chosen (or shown), leaving a
+    // small pill at the bottom, as Safari does; a tap on it brings them back.
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val bar = LocalFloatingBar.current
+    LaunchedEffect(expanded, state.site, menu) {
+        if (expanded && !menu) {
+            delay(COLLAPSE_MILLIS)
+            expanded = false
+        }
+    }
+    LaunchedEffect(expanded) { bar.hidden = !expanded }
+    DisposableEffect(bar) { onDispose { bar.hidden = false } }
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            GlassTopBar(
-                title = {
-                    CenteredTabs(
-                        titles = ModelSite.entries.map { stringResource(it.label) },
-                        selected = ModelSite.entries.indexOf(state.site),
-                        onSelect = { onIntent(DiscoverIntent.SelectSite(ModelSite.entries[it])) },
-                    )
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.discover_back))
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.discover_more))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.discover_reload)) }, onClick = { menu = false; onReload() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.discover_home)) }, onClick = { menu = false; onHome() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.discover_open_in_browser)) }, onClick = { menu = false; onOpenInBrowser() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.discover_report)) }, onClick = { menu = false; onReport() })
-                    }
-                },
-            )
-        },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(bottom = LocalFloatingBarInset.current)) {
-            if (progress in 0..99 || state.loadingProfiles) {
-                if (state.loadingProfiles) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxSize()) {
+            // The page takes the whole screen; the bars float over it.
+            Column(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                if (progress in 0..99 || state.loadingProfiles) {
+                    if (state.loadingProfiles) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
                 }
+                if (state.consent == state.site) ConsentBar(state.site, onIntent)
+                pages(Modifier.weight(1f).fillMaxWidth())
             }
-            if (state.consent == state.site) ConsentBar(state.site, onIntent)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                pages(Modifier.fillMaxSize())
-                // On a model's page: its print profiles (3MF), floating in the middle so the bar above stays centred.
+            AnimatedVisibility(
+                visible = expanded,
+                enter = slideInVertically(OrcaMotion.bouncy()) { -it } + fadeIn(OrcaMotion.smooth()),
+                exit = slideOutVertically(OrcaMotion.smooth()) { -it } + fadeOut(OrcaMotion.smooth()),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                GlassTopBar(
+                    title = {
+                        CenteredTabs(
+                            titles = ModelSite.entries.map { stringResource(it.label) },
+                            selected = ModelSite.entries.indexOf(state.site),
+                            onSelect = { onIntent(DiscoverIntent.SelectSite(ModelSite.entries[it])) },
+                        )
+                    },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.discover_back))
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.discover_more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.discover_reload)) }, onClick = { menu = false; onReload() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.discover_home)) }, onClick = { menu = false; onHome() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.discover_open_in_browser)) }, onClick = { menu = false; onOpenInBrowser() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.discover_report)) }, onClick = { menu = false; onReport() })
+                        }
+                    },
+                )
+            }
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = if (expanded) LocalFloatingBarInset.current else 8.dp)
+                    .animateContentSize(OrcaMotion.smooth()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                // On a model's page: its print profiles (3MF).
                 if (model != null) {
                     PrimaryPillButton(
                         text = stringResource(R.string.discover_3mf),
                         onClick = { if (!state.loadingProfiles) onIntent(DiscoverIntent.FindProfiles(model.first, model.second)) },
                         icon = Icons.Filled.Add,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                     )
                 }
+                state.download?.let { DownloadBar(it) { onIntent(DiscoverIntent.Cancel) } }
+                if (state.tray.isNotEmpty()) TrayBar(state, onIntent)
+                AnimatedVisibility(
+                    visible = !expanded,
+                    enter = scaleIn(OrcaMotion.bouncy(), initialScale = 0.6f) + fadeIn(OrcaMotion.smooth()),
+                    exit = scaleOut(OrcaMotion.smooth(), targetScale = 0.6f) + fadeOut(OrcaMotion.snappy()),
+                ) {
+                    // The folded bars: which site, and a tap to bring the bars back.
+                    GlassSurface(shape = PillShape, onClick = { expanded = true }) {
+                        Row(
+                            Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(
+                                stringResource(state.site.label),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
             }
-            state.download?.let { DownloadBar(it) { onIntent(DiscoverIntent.Cancel) } }
-            if (state.tray.isNotEmpty()) TrayBar(state, onIntent)
         }
     }
     if (state.trayShown) TraySheet(state, onIntent)
@@ -269,7 +332,7 @@ fun DiscoverScreen(
 /** The models downloaded so far: how many are ticked, and the way to the plate. */
 @Composable
 private fun TrayBar(state: DiscoverUiState, onIntent: (DiscoverIntent) -> Unit) {
-    GlassSurface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    GlassSurface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(
             modifier = Modifier
                 .clickable { onIntent(DiscoverIntent.ShowTray(true)) }
@@ -404,7 +467,7 @@ private fun ReportDialog(text: String, onDismiss: () -> Unit, onShare: () -> Uni
 
 @Composable
 private fun DownloadBar(download: DownloadProgress, onCancel: () -> Unit) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+    GlassSurface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -425,3 +488,6 @@ private fun DownloadBar(download: DownloadProgress, onCancel: () -> Unit) {
         }
     }
 }
+
+/** How long the bars stay out before folding away, when untouched. */
+private const val COLLAPSE_MILLIS = 2_500L

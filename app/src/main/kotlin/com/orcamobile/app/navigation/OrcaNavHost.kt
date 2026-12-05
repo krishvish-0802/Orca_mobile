@@ -27,9 +27,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,9 +50,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.orcamobile.app.R
+import com.orcamobile.core.designsystem.glass.FloatingBarState
 import com.orcamobile.core.designsystem.glass.GlassBackdrop
 import com.orcamobile.core.designsystem.glass.GlassTab
 import com.orcamobile.core.designsystem.glass.GlassTabBar
+import com.orcamobile.core.designsystem.glass.LocalFloatingBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
 import com.orcamobile.core.designsystem.glass.glassSource
 import com.orcamobile.core.designsystem.glass.rememberGlassSource
@@ -134,10 +137,14 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     // out, the bar is tinted instead.
     val visible by navController.visibleEntries.collectAsState()
     val capturable = visible.none { it.destination.route == Routes.DISCOVER }
-    val tabBarShown = tab >= 0
+    val bar = remember { FloatingBarState() }
+    val tabBarShown = tab >= 0 && !bar.hidden
     val goToTab: (String) -> Unit = { target -> navController.navigate(target) { tabOptions(navController) } }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalFloatingBarInset provides if (tabBarShown) TAB_BAR_INSET else 0.dp) {
+        CompositionLocalProvider(
+            LocalFloatingBarInset provides if (tab >= 0) TAB_BAR_INSET else 0.dp,
+            LocalFloatingBar provides bar,
+        ) {
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
