@@ -21,6 +21,7 @@ add_library(orca_engine_core STATIC
     src/EngineEnvironment.cpp
     src/GCodePreview.cpp
     src/SliceJob.cpp
+    src/Thumbnails.cpp
     src/WipeTower.cpp
     src/WipeTower.hpp
     src/JsonCodec.cpp

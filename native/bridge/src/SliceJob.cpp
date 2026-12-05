@@ -1,4 +1,5 @@
 #include "orca_engine/SliceJob.hpp"
+#include "Thumbnails.hpp"
 #include "orca_engine/Calibration.hpp"
 
 #include <exception>
@@ -180,7 +181,9 @@ SliceOutcome slice_model(Slic3r::Model& model, bool center_on_bed, const SliceRe
         // Upstream creates the output's parent folder and expects it to exist or be
         // named; a bare file name has an empty parent, so resolve it first.
         const std::string gcode_path = std::filesystem::absolute(request.output_gcode_path).string();
-        print.export_gcode(gcode_path, &result, nullptr);
+        // The pictures the printer shows, as the desktop renders them for the profile's sizes and format.
+        print.export_gcode(gcode_path, &result,
+                           [&model, &config](const Slic3r::ThumbnailsParams& params) { return render_thumbnails(model, config, params); });
         detail::add_step_warnings(print, outcome.messages);
         detail::add_gcode_warnings(result, outcome.messages);
 
