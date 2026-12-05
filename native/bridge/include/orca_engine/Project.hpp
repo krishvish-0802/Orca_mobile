@@ -156,6 +156,10 @@ public:
     // Loads `path`. Throws std::runtime_error if the file cannot be read or holds
     // no printable object.
     static std::unique_ptr<Project> load(const std::string& path);
+    // Several files on one plate, as the desktop imports a multiple selection:
+    // the first loaded as load() does, the others' objects added to its plate
+    // (their own plates and settings left out). Arranging them is the caller's.
+    static std::unique_ptr<Project> load_all(const std::vector<std::string>& paths);
     // A project of [model] as built (a calibration test), named [name]; object i
     // goes on plate plates[i] (the first plate for those not listed).
     static std::unique_ptr<Project> adopt(Slic3r::Model&& model, const std::string& name, const std::vector<int>& plates = {});

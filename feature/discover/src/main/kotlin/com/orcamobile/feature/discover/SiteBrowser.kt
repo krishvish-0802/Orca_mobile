@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -34,13 +35,16 @@ import org.json.JSONObject
 class SiteBrowser(
     context: Context,
     private val onIntent: (DiscoverIntent) -> Unit,
-    private val onPage: (progress: Int, canGoBack: Boolean) -> Unit,
+    private val onPage: (progress: Int, canGoBack: Boolean, url: String?) -> Unit,
 ) {
     val view: WebView = WebView(context)
     private val main = Handler(Looper.getMainLooper())
 
     /** Files the page is handing over, by the token the app gave it. */
     private val incoming = ConcurrentHashMap<String, Incoming>()
+
+    /** Answers the page is fetching for the app, by token. */
+    private val answers = ConcurrentHashMap<String, (Result<String>) -> Unit>()
 
     private class Incoming(val name: String) {
         val bytes = ByteArrayOutputStream()
@@ -56,8 +60,11 @@ class SiteBrowser(
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            // Links that open new tabs load here.
+            // Links that open new tabs, and windows a script opens after a
+            // click (the sites' downloads), load here: blocked, nothing happens.
             setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
+            mediaPlaybackRequiresUserGesture = true
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -68,12 +75,12 @@ class SiteBrowser(
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = route(request.url)
 
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(0, view.canGoBack())
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(0, view.canGoBack(), url)
 
-            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = onPage(view.progress, view.canGoBack())
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = onPage(view.progress, view.canGoBack(), url)
         }
         view.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) = onPage(newProgress, view.canGoBack())
+            override fun onProgressChanged(view: WebView, newProgress: Int) = onPage(newProgress, view.canGoBack(), view.url)
         }
         view.setDownloadListener { url, userAgent, disposition, mimeType, _ ->
             if (url.startsWith("blob:") || url.startsWith("data:")) {
@@ -81,6 +88,17 @@ class SiteBrowser(
             } else {
                 onIntent(DiscoverIntent.Download(session(url, disposition, userAgent)))
             }
+        }
+    }
+
+    /**
+     * Loads [home], or the history in [saved], once the browser is on screen: a
+     * page laid out at no size (loaded before it was shown) can place its
+     * dialogs and menus where they can't be seen or touched.
+     */
+    fun start(home: String, saved: Bundle?) {
+        view.post {
+            if (saved == null || view.restoreState(saved) == null) view.loadUrl(home)
         }
     }
 
@@ -159,7 +177,38 @@ class SiteBrowser(
         view.evaluateJavascript(script, null)
     }
 
+    /** Has the page fetch [url] as text, signed in (the site's own API), and answers [onResult] on the main thread. */
+    fun fetchText(url: String, onResult: (Result<String>) -> Unit) {
+        val token = UUID.randomUUID().toString()
+        answers[token] = onResult
+        val script = """
+            (async function(url, token) {
+              try {
+                const response = await fetch(url, { credentials: 'include', headers: { 'Accept': 'application/json' } });
+                const text = await response.text();
+                if (!response.ok) throw new Error('The site answered ' + response.status + (text ? ': ' + text.slice(0, 200) : ''));
+                $BRIDGE.answer(token, text);
+              } catch (e) {
+                $BRIDGE.unanswered(token, String(e && e.message || e));
+              }
+            })(${JSONObject.quote(url)}, ${JSONObject.quote(token)});
+        """.trimIndent()
+        view.evaluateJavascript(script, null)
+    }
+
     private inner class Bridge {
+        @JavascriptInterface
+        fun answer(token: String, text: String) {
+            val onResult = answers.remove(token) ?: return
+            main.post { onResult(Result.success(text)) }
+        }
+
+        @JavascriptInterface
+        fun unanswered(token: String, message: String) {
+            val onResult = answers.remove(token) ?: return
+            main.post { onResult(Result.failure(Exception(message))) }
+        }
+
         @JavascriptInterface
         fun begin(token: String, disposition: String) {
             incoming[token]?.disposition = disposition.ifBlank { null }

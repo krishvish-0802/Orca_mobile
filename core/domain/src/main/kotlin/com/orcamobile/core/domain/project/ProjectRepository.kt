@@ -11,6 +11,10 @@ import com.orcamobile.core.model.ProjectSummary
 interface ProjectRepository {
     suspend fun load(path: String): Result<ProjectSummary>
 
+    /** Several files' objects on one plate (the first file's project, the others added); not arranged. */
+    suspend fun loadAll(paths: List<String>): Result<ProjectSummary> =
+        if (paths.size == 1) load(paths.single()) else Result.failure(UnsupportedOperationException("Opening several files at once"))
+
     /** Places the project's objects together around (x, y) on the bed. */
     suspend fun centerOn(id: ProjectId, x: Double, y: Double)
 

@@ -32,6 +32,17 @@ class NativeProjectRepository @Inject constructor(
         }
     }
 
+    override suspend fun loadAll(paths: List<String>): Result<ProjectSummary> = withContext(dispatchers.io) {
+        runCatching {
+            if (paths.size == 1) return@runCatching load(paths.single()).getOrThrow()
+            if (!BuildConfig.NATIVE_ENGINE_BUNDLED) throw EngineException("This build does not include the native engine.")
+            NativeEngine.loadError?.let { throw EngineException(it) }
+            environment.ensureInitialized()
+            val loaded = EngineJson.loadedProject(NativeEngine.nativeProjectLoadAll(paths.toTypedArray())).getOrThrow()
+            ProjectSummary(registry.register(loaded.handle), paths.first(), loaded.objects)
+        }
+    }
+
     override suspend fun centerOn(id: ProjectId, x: Double, y: Double) = withContext(dispatchers.io) {
         registry.handleOf(id)?.let { NativeEngine.nativeProjectCenterOn(it, x, y) }
         Unit

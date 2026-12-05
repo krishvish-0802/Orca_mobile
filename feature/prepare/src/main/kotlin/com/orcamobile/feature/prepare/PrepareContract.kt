@@ -495,6 +495,11 @@ sealed interface PrepareIntent {
 /** Navigation argument: the model file to open. */
 const val PREPARE_MODEL_PATH_ARG = "modelPath"
 
+/** The [PREPARE_MODEL_PATH_ARG] for several files opened together on one plate. */
+fun preparePaths(paths: List<String>): String = paths.joinToString(PATH_SEPARATOR)
+
+internal const val PATH_SEPARATOR = "\n"
+
 /** What leaving would lose: [settingsChanges] unsaved settings changes, and the plate's edits when [plateChanged]. */
 data class LeavePrompt(val settingsChanges: Int, val plateChanged: Boolean)
 

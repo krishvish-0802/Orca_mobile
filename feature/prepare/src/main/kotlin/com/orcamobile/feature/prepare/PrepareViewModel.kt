@@ -502,19 +502,24 @@ class PrepareViewModel @Inject constructor(
         val bed = _state.value.bed ?: DEFAULT_BED
         // A project built in the engine (a calibration test) comes placed as it was built.
         val built = opened.take(modelPath)
+        // Several files at once (a download's models): on one plate, arranged.
+        val paths = modelPath.split(PATH_SEPARATOR).filter { it.isNotBlank() }
+        val several = built == null && paths.size > 1
         val loaded = when {
             built != null -> Result.success(built)
             opened.isOffered(modelPath) -> Result.failure(IllegalStateException("The test is no longer loaded: start it again"))
+            several -> projects.loadAll(paths)
             else -> projects.load(modelPath)
         }
         loaded.fold(
             { project ->
                 // A project keeps its places, as the desktop opens one; a model goes in the middle.
-                if (built == null && !modelPath.endsWith(".3mf", ignoreCase = true)) {
+                if (built == null && (several || !modelPath.endsWith(".3mf", ignoreCase = true))) {
                     val (x, y) = bed.center
                     projects.centerOn(project.id, x, y)
                 }
                 _state.update { it.copy(loading = false, project = project) }
+                if (several) onIntent(PrepareIntent.Arrange)
                 // A desktop 3MF brings its plates.
                 plateTools.plates(project.id).onSuccess(::showPlates)
                 // The first step of the history: as opened.

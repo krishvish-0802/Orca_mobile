@@ -17,6 +17,7 @@ import com.orcamobile.feature.discover.DiscoverRoute
 import com.orcamobile.feature.home.HomeRoute
 import com.orcamobile.feature.prepare.PREPARE_MODEL_PATH_ARG
 import com.orcamobile.feature.prepare.PrepareRoute
+import com.orcamobile.feature.prepare.preparePaths
 import com.orcamobile.feature.settings.SETTINGS_FOCUS_ARG
 import com.orcamobile.feature.settings.SETTINGS_OBJECT_ARG
 import com.orcamobile.feature.settings.SETTINGS_PROJECT_ARG
@@ -91,7 +92,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
         ) { entry ->
             DiscoverRoute(
                 onBack = { navController.popBackStack() },
-                onOpenModel = { path -> navController.navigate(Routes.prepare(path)) },
+                onOpenModels = { paths -> navController.navigate(Routes.prepare(preparePaths(paths))) },
                 link = entry.arguments?.getString(Routes.DISCOVER_ARG),
             )
         }

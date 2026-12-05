@@ -1,7 +1,6 @@
 package com.orcamobile.feature.discover
 
 import androidx.annotation.StringRes
-import com.orcamobile.core.domain.discover.DownloadedModels
 import com.orcamobile.core.domain.discover.ModelDownload
 
 /** The model sites, each in its own browser so both keep their place and sign-in. */
@@ -13,14 +12,26 @@ enum class ModelSite(val home: String, @StringRes val label: Int) {
 /** A download in progress: its name once known, and how far it is (null while the size is unknown). */
 data class DownloadProgress(val label: String, val fraction: Float? = null)
 
+/** A downloaded model waiting to go on the plate; ticked ones go together. */
+data class TrayModel(val path: String, val name: String, val selected: Boolean = true)
+
+/** A MakerWorld model's print profiles, to pick one 3MF from. */
+data class ProfileChoice(val origin: String, val profiles: List<PrintProfile>)
+
 /** Everything the Discover screen renders. Produced only by [DiscoverViewModel]. */
 data class DiscoverUiState(
     val site: ModelSite = ModelSite.MAKERWORLD,
     val download: DownloadProgress? = null,
-    /** A download with several models: which to open. */
-    val choice: DownloadedModels? = null,
+    /** Models downloaded this visit, to open together. */
+    val tray: List<TrayModel> = emptyList(),
+    val trayShown: Boolean = false,
+    /** Looking up the model's print profiles. */
+    val loadingProfiles: Boolean = false,
+    val profiles: ProfileChoice? = null,
     val error: String? = null,
-)
+) {
+    val selected get() = tray.filter { it.selected }
+}
 
 sealed interface DiscoverIntent {
     data class SelectSite(val site: ModelSite) : DiscoverIntent
@@ -36,9 +47,24 @@ sealed interface DiscoverIntent {
 
     data class PageFetchFailed(val message: String) : DiscoverIntent
 
-    data class Choose(val path: String) : DiscoverIntent
+    data class ToggleModel(val path: String) : DiscoverIntent
 
-    data object DismissChoice : DiscoverIntent
+    data class RemoveModel(val path: String) : DiscoverIntent
+
+    data class ShowTray(val shown: Boolean) : DiscoverIntent
+
+    /** The ticked models, on one plate. */
+    data object OpenOnPlate : DiscoverIntent
+
+    /** The MakerWorld model page at [origin] is model [model]: list its print profiles. */
+    data class FindProfiles(val origin: String, val model: Long) : DiscoverIntent
+
+    /** The page's answer for the profiles (or why there was none). */
+    data class ProfilesAnswered(val origin: String, val answer: Result<String>) : DiscoverIntent
+
+    data class ChooseProfile(val profile: PrintProfile) : DiscoverIntent
+
+    data object DismissProfiles : DiscoverIntent
 
     data object Cancel : DiscoverIntent
 
@@ -46,12 +72,18 @@ sealed interface DiscoverIntent {
 }
 
 sealed interface DiscoverEvent {
-    /** Open [path] on the plate. */
-    data class OpenModel(val path: String) : DiscoverEvent
+    /** Open [paths] together on the plate. */
+    data class OpenModels(val paths: List<String>) : DiscoverEvent
 
     /**
      * The site wants a browser check for [url]: fetch it from the page, which
      * has passed one, and hand the bytes back as [DiscoverIntent.PageFetched].
      */
     data class FetchInPage(val url: String, val name: String) : DiscoverEvent
+
+    /** Ask the page for [url] (the site's API, signed in) and answer with [DiscoverIntent.ProfilesAnswered]. */
+    data class AskPage(val origin: String, val url: String) : DiscoverEvent
+
+    /** Ask the page for a profile's 3MF link at [url], then download the file it names. */
+    data class FetchProfileFile(val url: String, val title: String) : DiscoverEvent
 }

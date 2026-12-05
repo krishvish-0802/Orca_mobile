@@ -3,21 +3,27 @@ package com.orcamobile.feature.discover
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,11 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,41 +54,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.orcamobile.core.designsystem.component.ListGroup
-import com.orcamobile.core.designsystem.component.ListRow
+import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
-import java.io.File
+
+/** What the page shows now, per site: load progress, back history, address. */
+private data class PageState(val progress: Int = 100, val canGoBack: Boolean = false, val url: String? = null)
 
 /**
- * MakerWorld and Printables, signed in as the user, inside the app. A model
- * they download, or send with an "Open in …" button, opens on the plate.
- * [link] is such a link from another app, to download on arrival.
+ * MakerWorld and Printables, signed in as the user, inside the app. Models they
+ * download, or send with an "Open in …" button, collect in a tray and open
+ * together on the plate. [link] is such a link from another app.
  */
 @Composable
 fun DiscoverRoute(
     onBack: () -> Unit,
-    onOpenModel: (path: String) -> Unit,
+    onOpenModels: (paths: List<String>) -> Unit,
     link: String? = null,
     viewModel: DiscoverViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val progress = remember { mutableStateMapOf<ModelSite, Int>() }
-    var canGoBack by remember { mutableStateOf(false) }
+    val pages = remember { mutableStateMapOf<ModelSite, PageState>() }
     val browsers = remember {
         ModelSite.entries.associateWith { site ->
-            SiteBrowser(context, viewModel::onIntent) { percent, back ->
-                progress[site] = percent
-                if (site == viewModel.state.value.site) canGoBack = back
-            }.also { browser ->
-                val saved = viewModel.savedPages[site]
-                if (saved == null || browser.view.restoreState(saved) == null) browser.view.loadUrl(site.home)
-            }
+            SiteBrowser(context, viewModel::onIntent) { percent, back, url -> pages[site] = PageState(percent, back, url) }
+                .also { it.start(site.home, viewModel.savedPages[site]) }
         }
     }
     DisposableEffect(Unit) {
@@ -95,7 +99,7 @@ fun DiscoverRoute(
         }
     }
     val current = browsers.getValue(state.site)
-    LaunchedEffect(state.site) { canGoBack = current.view.canGoBack() }
+    val page = pages[state.site] ?: PageState()
     LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
         val file = ModelLinks.fileUrl(link)
@@ -103,17 +107,34 @@ fun DiscoverRoute(
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
+            val browser = browsers.getValue(viewModel.state.value.site)
             when (event) {
-                is DiscoverEvent.OpenModel -> onOpenModel(event.path)
-                is DiscoverEvent.FetchInPage -> browsers.getValue(viewModel.state.value.site).fetchInPage(event.url, event.name)
+                is DiscoverEvent.OpenModels -> onOpenModels(event.paths)
+                is DiscoverEvent.FetchInPage -> browser.fetchInPage(event.url, event.name)
+                is DiscoverEvent.AskPage -> browser.fetchText(event.url) { viewModel.onIntent(DiscoverIntent.ProfilesAnswered(event.origin, it)) }
+                is DiscoverEvent.FetchProfileFile -> browser.fetchText(event.url) { answer ->
+                    val file = answer.getOrNull()?.let(MakerWorld::profileFile)
+                    viewModel.onIntent(
+                        when {
+                            file != null -> DiscoverIntent.Download(
+                                browser.session(file.first, file.second?.let { "attachment; filename=\"${ModelFiles.clean(it) ?: it}\"" }, null),
+                            )
+                            answer.isFailure -> DiscoverIntent.PageFetchFailed("MakerWorld didn't give the 3MF (${answer.exceptionOrNull()?.message}).")
+                            else -> DiscoverIntent.PageFetchFailed(
+                                MakerWorld.error(answer.getOrThrow())?.let { "MakerWorld: $it" } ?: "MakerWorld didn't give the 3MF for ${event.title}.",
+                            )
+                        },
+                    )
+                }
             }
         }
     }
-    BackHandler(enabled = canGoBack) { current.view.goBack() }
+    BackHandler(enabled = page.canGoBack) { current.view.goBack() }
 
     DiscoverScreen(
         state = state,
-        progress = progress[state.site] ?: 100,
+        progress = page.progress,
+        model = if (state.site == ModelSite.MAKERWORLD) MakerWorld.model(page.url) else null,
         onIntent = viewModel::onIntent,
         onBack = onBack,
         onReload = { current.view.reload() },
@@ -121,9 +142,19 @@ fun DiscoverRoute(
         onOpenInBrowser = {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.view.url ?: state.site.home))) }
         },
-        page = { modifier -> AndroidView(factory = { current.view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = modifier) },
-        pageKey = state.site,
-    )
+    ) { modifier ->
+        // Both sites stay laid out at full size, the other one hidden, so neither
+        // is ever a page of no size, and each keeps its place.
+        Box(modifier) {
+            for ((site, browser) in browsers) {
+                AndroidView(
+                    factory = { browser.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    update = { it.visibility = if (site == state.site) View.VISIBLE else View.INVISIBLE },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,13 +162,14 @@ fun DiscoverRoute(
 fun DiscoverScreen(
     state: DiscoverUiState,
     progress: Int,
+    /** The MakerWorld model shown, as (origin, id): offers its print profiles' 3MFs. */
+    model: Pair<String, Long>?,
     onIntent: (DiscoverIntent) -> Unit,
     onBack: () -> Unit,
     onReload: () -> Unit,
     onHome: () -> Unit,
     onOpenInBrowser: () -> Unit,
-    page: @Composable (Modifier) -> Unit,
-    pageKey: Any,
+    pages: @Composable (Modifier) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.error) {
@@ -168,6 +200,11 @@ fun DiscoverScreen(
                     }
                 },
                 actions = {
+                    if (model != null) {
+                        TextButton(onClick = { onIntent(DiscoverIntent.FindProfiles(model.first, model.second)) }, enabled = !state.loadingProfiles) {
+                            Text(stringResource(R.string.discover_3mf))
+                        }
+                    }
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.discover_more))
                     }
@@ -181,29 +218,113 @@ fun DiscoverScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (progress in 0..99) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                key(pageKey) { page(Modifier.fillMaxSize()) }
+            if (progress in 0..99 || state.loadingProfiles) {
+                if (state.loadingProfiles) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                }
             }
+            pages(Modifier.weight(1f).fillMaxWidth())
             state.download?.let { DownloadBar(it) { onIntent(DiscoverIntent.Cancel) } }
+            if (state.tray.isNotEmpty()) TrayBar(state, onIntent)
         }
     }
-    state.choice?.let { choice ->
-        ModalBottomSheet(onDismissRequest = { onIntent(DiscoverIntent.DismissChoice) }) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-                Text(stringResource(R.string.discover_choose_title, choice.name), style = MaterialTheme.typography.titleLarge)
+    if (state.trayShown) TraySheet(state, onIntent)
+    state.profiles?.let { ProfileSheet(it, onIntent) }
+}
+
+/** The models downloaded so far: how many are ticked, and the way to the plate. */
+@Composable
+private fun TrayBar(state: DiscoverUiState, onIntent: (DiscoverIntent) -> Unit) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .clickable { onIntent(DiscoverIntent.ShowTray(true)) }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.discover_choose_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    pluralStringResource(R.plurals.discover_tray_count, state.tray.size, state.tray.size),
+                    style = MaterialTheme.typography.titleSmall,
                 )
-                LazyColumn {
-                    item {
-                        ListGroup(items = choice.files) { path ->
-                            ListRow(title = File(path).name, onClick = { onIntent(DiscoverIntent.Choose(path)) })
+                Text(
+                    state.tray.joinToString { it.name },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            PrimaryPillButton(
+                text = pluralStringResource(R.plurals.discover_open_on_plate, state.selected.size, state.selected.size),
+                onClick = { onIntent(DiscoverIntent.OpenOnPlate) },
+                enabled = state.selected.isNotEmpty(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TraySheet(state: DiscoverUiState, onIntent: (DiscoverIntent) -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = { onIntent(DiscoverIntent.ShowTray(false)) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+            Text(stringResource(R.string.discover_tray_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.discover_tray_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                items(state.tray, key = { it.path }) { model ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { onIntent(DiscoverIntent.ToggleModel(model.path)) },
+                    ) {
+                        Checkbox(checked = model.selected, onCheckedChange = { onIntent(DiscoverIntent.ToggleModel(model.path)) })
+                        Text(model.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { onIntent(DiscoverIntent.RemoveModel(model.path)) }) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.discover_remove))
                         }
                     }
+                }
+            }
+            PrimaryPillButton(
+                text = pluralStringResource(R.plurals.discover_open_on_plate, state.selected.size, state.selected.size),
+                onClick = { onIntent(DiscoverIntent.OpenOnPlate) },
+                enabled = state.selected.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfileSheet(choice: ProfileChoice, onIntent: (DiscoverIntent) -> Unit) {
+    ModalBottomSheet(onDismissRequest = { onIntent(DiscoverIntent.DismissProfiles) }) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+            Text(stringResource(R.string.discover_profiles_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.discover_profiles_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                items(choice.profiles, key = { it.id }) { profile ->
+                    Text(
+                        profile.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { onIntent(DiscoverIntent.ChooseProfile(profile)) }.padding(vertical = 14.dp),
+                    )
                 }
             }
         }
@@ -213,13 +334,14 @@ fun DiscoverScreen(
 @Composable
 private fun DownloadBar(download: DownloadProgress, onCancel: () -> Unit) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.discover_downloading, download.label),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.discover_cancel)) }
             }

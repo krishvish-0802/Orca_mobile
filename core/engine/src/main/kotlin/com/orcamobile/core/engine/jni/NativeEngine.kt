@@ -38,6 +38,9 @@ internal object NativeEngine {
     /** `{"handle":"<id>","objects":[..]}` or `{"error": ...}`. Release the handle with [nativeProjectRelease]. */
     @JvmStatic external fun nativeProjectLoad(path: String): String
 
+    /** Several files on one plate; answers as [nativeProjectLoad]. */
+    @JvmStatic external fun nativeProjectLoadAll(paths: Array<String>): String
+
     @JvmStatic external fun nativeProjectObjects(handle: Long): String
 
     /**

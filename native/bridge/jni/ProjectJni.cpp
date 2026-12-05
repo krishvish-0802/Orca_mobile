@@ -39,6 +39,27 @@ jstring native_project_load(JNIEnv* env, jclass, jstring path)
     }
 }
 
+// Several files on one plate; the same answer as native_project_load.
+jstring native_project_load_all(JNIEnv* env, jclass, jobjectArray paths)
+{
+    try {
+        std::vector<std::string> files;
+        const jsize count = env->GetArrayLength(paths);
+        for (jsize i = 0; i < count; ++i) {
+            auto* path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
+            files.push_back(to_std_string(env, path));
+            env->DeleteLocalRef(path);
+        }
+        std::unique_ptr<orca::engine::Project> project;
+        run_on_engine_thread([&] { project = orca::engine::Project::load_all(files); });
+        nlohmann::json result = nlohmann::json::parse(json::to_json(project->objects()));
+        result["handle"] = std::to_string(to_handle(project.release()));
+        return to_jstring(env, result.dump());
+    } catch (const std::exception& e) {
+        return to_jstring(env, json::error_json(e.what()));
+    }
+}
+
 jstring native_project_objects(JNIEnv* env, jclass, jlong handle)
 {
     auto* project = from_handle<orca::engine::Project>(handle);
@@ -302,6 +323,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeCalibrationCreate", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;",
      reinterpret_cast<void*>(native_calibration_create)},
     {"nativeProjectLoad", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(native_project_load)},
+    {"nativeProjectLoadAll", "([Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(native_project_load_all)},
     {"nativeProjectObjects", "(J)Ljava/lang/String;", reinterpret_cast<void*>(native_project_objects)},
     {"nativeProjectCenterOn", "(JDD)V", reinterpret_cast<void*>(native_project_center_on)},
     {"nativeProjectRelease", "(J)V", reinterpret_cast<void*>(native_project_release)},
