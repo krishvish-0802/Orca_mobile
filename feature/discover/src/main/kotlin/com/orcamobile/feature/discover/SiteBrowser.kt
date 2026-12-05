@@ -4,17 +4,22 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.orcamobile.core.domain.discover.ModelDownload
@@ -46,12 +51,22 @@ class SiteBrowser(
     /** Answers the page is fetching for the app, by token. */
     private val answers = ConcurrentHashMap<String, (Result<String>) -> Unit>()
 
+    /** What happened on the page lately, for [report]: loads, links, errors, console messages. */
+    private val events = ArrayDeque<String>()
+
+    private fun note(text: String) = synchronized(events) {
+        events.addLast("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())} $text".take(400))
+        while (events.size > MAX_EVENTS) events.removeFirst()
+    }
+
     private class Incoming(val name: String) {
         val bytes = ByteArrayOutputStream()
         var disposition: String? = null
     }
 
     init {
+        // Test builds: the pages can be inspected from a computer (chrome://inspect).
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -73,14 +88,46 @@ class SiteBrowser(
         }
         view.addJavascriptInterface(Bridge(), BRIDGE)
         view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = route(request.url)
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val handled = route(request.url)
+                if (handled) note("link handled by the app: ${request.url}")
+                return handled
+            }
 
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(0, view.canGoBack(), url)
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                note("page started: $url")
+                onPage(0, view.canGoBack(), url)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                note("page finished: $url")
+                view.evaluateJavascript(TAP_PROBE, null)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                note("load error ${error.errorCode} ${error.description}${if (request.isForMainFrame) " (page)" else ""}: ${request.url}")
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame || response.statusCode >= 400) note("HTTP ${response.statusCode}${if (request.isForMainFrame) " (page)" else ""}: ${request.url}")
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                note("page process ended (crashed: ${detail.didCrash()})")
+                return false
+            }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = onPage(view.progress, view.canGoBack(), url)
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) = onPage(newProgress, view.canGoBack(), view.url)
+
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR || message.messageLevel() == ConsoleMessage.MessageLevel.WARNING) {
+                    note("console ${message.messageLevel().name.lowercase()}: ${message.message()} (${message.sourceId()?.substringAfterLast('/')}:${message.lineNumber()})")
+                }
+                return false
+            }
         }
         view.setDownloadListener { url, userAgent, disposition, mimeType, _ ->
             if (url.startsWith("blob:") || url.startsWith("data:")) {
@@ -196,6 +243,35 @@ class SiteBrowser(
         view.evaluateJavascript(script, null)
     }
 
+    /**
+     * What's wrong with the page, as text to send: what the app saw happen, and
+     * (if the page's script answers within a few seconds) what lies under the
+     * finger, what covers the screen, and whether taps reach the page.
+     */
+    fun report(onReport: (String) -> Unit) {
+        val native = buildString {
+            appendLine("Page: ${view.url}")
+            appendLine("Title: ${view.title}")
+            appendLine("Progress: ${view.progress}%, size ${view.width}x${view.height}px, visible ${view.visibility == android.view.View.VISIBLE}, attached ${view.isAttachedToWindow}")
+            appendLine("WebView: ${view.settings.userAgentString}")
+            appendLine()
+            appendLine("Recent events:")
+            synchronized(events) { events.forEach { appendLine("  $it") } }
+        }
+        var done = false
+        val finish = { page: String ->
+            if (!done) {
+                done = true
+                onReport("$native\nPage script:\n$page")
+            }
+        }
+        main.postDelayed({ finish("did not answer within 4 s: the page's script is busy or stuck") }, 4_000)
+        view.evaluateJavascript(REPORT_SCRIPT) { result ->
+            val text = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull() ?: result
+            finish(text ?: "no answer")
+        }
+    }
+
     private inner class Bridge {
         @JavascriptInterface
         fun answer(token: String, text: String) {
@@ -239,5 +315,56 @@ class SiteBrowser(
     private companion object {
         const val BRIDGE = "OrcaFiles"
         const val MAX_PAGE_BYTES = 512L * 1024 * 1024
+        const val MAX_EVENTS = 60
+
+        /** Counts the taps that reach the page, and where they land. */
+        val TAP_PROBE = """
+            (function() {
+              if (window.__orcaTaps) return;
+              const taps = window.__orcaTaps = { down: 0, up: 0, click: 0, last: '' };
+              const name = e => e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : 'none';
+              addEventListener('pointerdown', e => { taps.down++; taps.last = name(e.target); }, true);
+              addEventListener('pointerup', () => taps.up++, true);
+              addEventListener('click', () => taps.click++, true);
+            })();
+        """.trimIndent()
+
+        /** What lies under the finger and covers the screen, as text. */
+        val REPORT_SCRIPT = """
+            (function() {
+              const w = innerWidth, h = innerHeight;
+              const name = e => e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : 'none';
+              const describe = e => {
+                if (!e) return 'none';
+                const s = getComputedStyle(e), r = e.getBoundingClientRect();
+                return name(e) + ' [' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + '] ' +
+                  s.position + ' z=' + s.zIndex + ' opacity=' + s.opacity + ' pointer-events=' + s.pointerEvents + ' visibility=' + s.visibility;
+              };
+              const lines = [];
+              lines.push('viewport ' + w + 'x' + h + ' dpr ' + devicePixelRatio + (window.visualViewport ? ' visual ' + Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + ' scale ' + visualViewport.scale : ''));
+              lines.push('ready ' + document.readyState + ', body overflow ' + getComputedStyle(document.body).overflow + ', html pointer-events ' + getComputedStyle(document.documentElement).pointerEvents);
+              const t = window.__orcaTaps;
+              lines.push(t ? 'taps reaching the page: down ' + t.down + ', up ' + t.up + ', click ' + t.click + ', last on ' + t.last : 'tap counter not installed');
+              [[0.5, 0.5, 'middle'], [0.5, 0.15, 'top'], [0.92, 0.04, 'top right'], [0.5, 0.9, 'bottom']].forEach(p => {
+                let e = document.elementFromPoint(w * p[0], h * p[1]);
+                const chain = [];
+                for (let i = 0; i < 3 && e; i++, e = e.parentElement) chain.push(describe(e));
+                lines.push('under ' + p[2] + ': ' + chain.join('  <  '));
+              });
+              const covers = [];
+              document.querySelectorAll('body *').forEach(e => {
+                if (covers.length >= 8) return;
+                const s = getComputedStyle(e);
+                if (s.position !== 'fixed' && s.position !== 'absolute') return;
+                if (s.display === 'none' || s.visibility === 'hidden') return;
+                const r = e.getBoundingClientRect();
+                if (r.width >= w * 0.8 && r.height >= h * 0.5) covers.push(describe(e));
+              });
+              lines.push('covering most of the screen: ' + (covers.length ? '\n  ' + covers.join('\n  ') : 'nothing'));
+              const dialogs = document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]');
+              lines.push('dialogs: ' + dialogs.length + (dialogs.length ? ' (' + [...dialogs].slice(0, 3).map(describe).join('; ') + ')' : ''));
+              return lines.join('\n');
+            })();
+        """.trimIndent()
     }
 }

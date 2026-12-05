@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,12 +56,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
@@ -130,6 +137,13 @@ fun DiscoverRoute(
         }
     }
     BackHandler(enabled = page.canGoBack) { current.view.goBack() }
+    var report by remember { mutableStateOf<String?>(null) }
+    report?.let { text ->
+        ReportDialog(text, onDismiss = { report = null }) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        }
+    }
 
     DiscoverScreen(
         state = state,
@@ -142,15 +156,17 @@ fun DiscoverRoute(
         onOpenInBrowser = {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.view.url ?: state.site.home))) }
         },
+        onReport = { current.report { report = it } },
     ) { modifier ->
         // Both sites stay laid out at full size, the other one hidden, so neither
         // is ever a page of no size, and each keeps its place.
         Box(modifier) {
             for ((site, browser) in browsers) {
+                // The one shown on top, so touches only ever go to it.
                 AndroidView(
                     factory = { browser.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
                     update = { it.visibility = if (site == state.site) View.VISIBLE else View.INVISIBLE },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().zIndex(if (site == state.site) 1f else 0f),
                 )
             }
         }
@@ -169,6 +185,7 @@ fun DiscoverScreen(
     onReload: () -> Unit,
     onHome: () -> Unit,
     onOpenInBrowser: () -> Unit,
+    onReport: () -> Unit,
     pages: @Composable (Modifier) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -212,6 +229,7 @@ fun DiscoverScreen(
                         DropdownMenuItem(text = { Text(stringResource(R.string.discover_reload)) }, onClick = { menu = false; onReload() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.discover_home)) }, onClick = { menu = false; onHome() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.discover_open_in_browser)) }, onClick = { menu = false; onOpenInBrowser() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.discover_report)) }, onClick = { menu = false; onReport() })
                     }
                 },
             )
@@ -329,6 +347,27 @@ private fun ProfileSheet(choice: ProfileChoice, onIntent: (DiscoverIntent) -> Un
             }
         }
     }
+}
+
+/** The page report, to read and send. */
+@Composable
+private fun ReportDialog(text: String, onDismiss: () -> Unit, onShare: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.discover_report)) },
+        text = {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = { TextButton(onClick = onShare) { Text(stringResource(R.string.discover_report_share)) } },
+        dismissButton = {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(text)); onDismiss() }) { Text(stringResource(R.string.discover_report_copy)) }
+        },
+    )
 }
 
 @Composable

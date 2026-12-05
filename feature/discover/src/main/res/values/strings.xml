@@ -8,6 +8,9 @@
     <string name="discover_reload">Reload</string>
     <string name="discover_home">Site home</string>
     <string name="discover_open_in_browser">Open in browser</string>
+    <string name="discover_report">Page report</string>
+    <string name="discover_report_share">Share</string>
+    <string name="discover_report_copy">Copy</string>
     <string name="discover_downloading">Downloading %1$s</string>
     <string name="discover_cancel">Cancel</string>
     <string name="discover_remove">Remove</string>
