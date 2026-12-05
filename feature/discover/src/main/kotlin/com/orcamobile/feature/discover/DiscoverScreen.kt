@@ -64,9 +64,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -181,6 +185,7 @@ fun DiscoverRoute(
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.view.url ?: state.site.home))) }
         },
         onReport = { current.report { report = it } },
+        pageView = { current.view },
     ) { modifier ->
         // Both sites stay laid out at full size, the other one hidden, so neither
         // is ever a page of no size, and each keeps its place.
@@ -210,6 +215,8 @@ fun DiscoverScreen(
     onHome: () -> Unit,
     onOpenInBrowser: () -> Unit,
     onReport: () -> Unit,
+    /** The web view shown: pictured, blurred, behind the bars. */
+    pageView: () -> View? = { null },
     pages: @Composable (Modifier) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -230,6 +237,11 @@ fun DiscoverScreen(
         }
     }
     LaunchedEffect(expanded) { bar.hidden = !expanded }
+    // Where the page and the bars over it are, for the frost behind the bars.
+    var pageBounds by remember { mutableStateOf(Rect.Zero) }
+    var topBarBounds by remember { mutableStateOf(Rect.Zero) }
+    var bottomBounds by remember { mutableStateOf(Rect.Zero) }
+    val margin = with(LocalDensity.current) { 8.dp.toPx() }
     DisposableEffect(bar) { onDispose { bar.hidden = false } }
     Scaffold(
         containerColor = Color.Transparent,
@@ -246,13 +258,20 @@ fun DiscoverScreen(
                     }
                 }
                 if (state.consent == state.site) ConsentBar(state.site, onIntent)
-                pages(Modifier.weight(1f).fillMaxWidth())
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { pageBounds = it.boundsInRoot() }) {
+                    pages(Modifier.fillMaxSize())
+                    val bands = listOfNotNull(
+                        Rect(0f, 0f, pageBounds.width, topBarBounds.bottom - pageBounds.top).takeIf { it.height > 0f },
+                        Rect(0f, bottomBounds.top - margin - pageBounds.top, pageBounds.width, pageBounds.height).takeIf { it.height > 0f && bottomBounds != Rect.Zero },
+                    )
+                    WebFrost(page = pageView, active = expanded, bands = bands, modifier = Modifier.fillMaxSize())
+                }
             }
             AnimatedVisibility(
                 visible = expanded,
                 enter = slideInVertically(OrcaMotion.bouncy()) { -it } + fadeIn(OrcaMotion.smooth()),
                 exit = slideOutVertically(OrcaMotion.smooth()) { -it } + fadeOut(OrcaMotion.smooth()),
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).onGloballyPositioned { topBarBounds = it.boundsInRoot() },
             ) {
                 GlassTopBar(
                     title = {
@@ -285,6 +304,7 @@ fun DiscoverScreen(
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .onGloballyPositioned { bottomBounds = it.boundsInRoot() }
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(bottom = if (expanded) LocalFloatingBarInset.current else 8.dp)
@@ -490,4 +510,4 @@ private fun DownloadBar(download: DownloadProgress, onCancel: () -> Unit) {
 }
 
 /** How long the bars stay out before folding away, when untouched. */
-private const val COLLAPSE_MILLIS = 2_500L
+private const val COLLAPSE_MILLIS = 3_000L

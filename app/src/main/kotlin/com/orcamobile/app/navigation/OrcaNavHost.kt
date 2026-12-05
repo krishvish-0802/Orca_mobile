@@ -305,7 +305,7 @@ private fun NavOptionsBuilder.tabOptions(navController: NavController) {
     restoreState = true
 }
 
-private val pushSpring = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold)
+private val pushSpring = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 220f, visibilityThreshold = IntOffset.VisibilityThreshold)
 private val pushIn: EnterTransition = slideInHorizontally(pushSpring) { it }
 private val pushOut: ExitTransition = slideOutHorizontally(pushSpring) { -it / 4 } + fadeOut(OrcaMotion.smooth(), targetAlpha = 0.5f)
 private val popIn: EnterTransition = slideInHorizontally(pushSpring) { -it / 4 } + fadeIn(OrcaMotion.smooth(), initialAlpha = 0.5f)
