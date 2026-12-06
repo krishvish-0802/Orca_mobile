@@ -22,9 +22,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -42,6 +44,7 @@ import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.glass.glassSource
 import com.orcamobile.core.designsystem.glass.isDark
 import com.orcamobile.core.designsystem.glass.rememberGlassSource
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -68,7 +71,14 @@ fun EdgePanel(
     val setOpen by rememberUpdatedState(onOpenChange)
     val scope = rememberCoroutineScope()
     // Opens with a bounce (it overshoots and the panel stretches a touch), closes smoothly.
-    LaunchedEffect(open) { progress.animateTo(if (open) 1f else 0f, if (open) OrcaMotion.bouncy() else OrcaMotion.smooth()) }
+    val haptics = rememberHaptics()
+    var settled by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        // A thud as it opens or folds away (not when first shown).
+        if (open != settled) haptics.snap()
+        settled = open
+        progress.animateTo(if (open) 1f else 0f, if (open) OrcaMotion.bouncy() else OrcaMotion.smooth())
+    }
     val behind = rememberGlassSource()
     BackHandler(enabled = open) { onOpenChange(false) }
 
@@ -89,6 +99,8 @@ fun EdgePanel(
                 change.consume()
                 // Past fully open it gives like rubber: harder the further it's pulled.
                 val now = progress.value
+                // A knock as it's pulled past open, into the rubber.
+                if (now < 1f && now + amount / widthPx >= 1f) haptics.limit()
                 val resistance = if (now >= 1f && amount > 0f) 0.25f / (1f + (now - 1f) * 20f) else 1f
                 scope.launch { progress.snapTo((now + amount / widthPx * resistance).coerceIn(0f, MAX_STRETCH)) }
             }

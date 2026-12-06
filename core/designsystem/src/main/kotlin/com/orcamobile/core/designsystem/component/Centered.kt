@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.glass.pressBounce
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -93,6 +95,12 @@ fun CenteredTabs(
     val left = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
     var placed by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+    var shown by remember { mutableIntStateOf(selected) }
+    LaunchedEffect(selected) {
+        if (selected != shown) haptics.select()
+        shown = selected
+    }
     val target = bounds[selected]
     LaunchedEffect(selected, target) {
         val (x, w) = target ?: return@LaunchedEffect
@@ -136,7 +144,7 @@ fun CenteredTabs(
                                 .onPlaced { coordinates ->
                                     bounds[index] = coordinates.positionInParent().x to coordinates.size.width.toFloat()
                                 }
-                                .pressBounce(interaction, pressedScale = 0.9f)
+                                .pressBounce(interaction, pressedScale = 0.9f, feel = false)
                                 .selectable(selected = chosen, interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(index) }
                                 .fillMaxHeight()
                                 .padding(horizontal = 16.dp),

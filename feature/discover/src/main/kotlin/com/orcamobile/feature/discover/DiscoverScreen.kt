@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
 import com.orcamobile.core.designsystem.glass.PillShape
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
@@ -237,6 +239,13 @@ fun DiscoverScreen(
         }
     }
     LaunchedEffect(expanded) { bar.hidden = !expanded }
+    // A model landing in the tray (downloaded) feels like it.
+    val haptics = rememberHaptics()
+    var trayCount by remember { mutableIntStateOf(state.tray.size) }
+    LaunchedEffect(state.tray.size) {
+        if (state.tray.size > trayCount) haptics.success()
+        trayCount = state.tray.size
+    }
     // Where the page and the bars over it are, for the frost behind the bars.
     var pageBounds by remember { mutableStateOf(Rect.Zero) }
     var topBarBounds by remember { mutableStateOf(Rect.Zero) }

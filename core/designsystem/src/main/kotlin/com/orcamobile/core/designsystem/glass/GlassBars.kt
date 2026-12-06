@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -156,7 +158,15 @@ fun GlassTabBar(
             val tabPx = with(LocalDensity.current) { tabWidth.toPx() }
             val lens = remember { Animatable(selected * tabPx) }
             val scope = rememberCoroutineScope()
+            val haptics = rememberHaptics()
+            var shownTab by remember { mutableIntStateOf(selected) }
+            LaunchedEffect(selected) {
+                if (selected != shownTab) haptics.select()
+                shownTab = selected
+            }
             LaunchedEffect(selected, tabPx) { lens.animateTo(selected * tabPx, OrcaMotion.bouncy()) }
+            // A tick each time a dragged lens moves over another tab.
+            var under by remember { mutableIntStateOf(selected) }
             Box(
                 Modifier
                     .offset { IntOffset(lens.value.roundToInt(), 0) }
@@ -184,7 +194,13 @@ fun GlassTabBar(
                             },
                         ) { change, amount ->
                             change.consume()
-                            scope.launch { lens.snapTo((lens.value + amount).coerceIn(-tabPx * 0.15f, tabPx * (tabs.lastIndex + 0.15f))) }
+                            val next = (lens.value + amount).coerceIn(-tabPx * 0.15f, tabPx * (tabs.lastIndex + 0.15f))
+                            val over = (next / tabPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                            if (over != under) {
+                                under = over
+                                haptics.tick()
+                            }
+                            scope.launch { lens.snapTo(next) }
                         }
                     },
             ) {
@@ -200,7 +216,7 @@ fun GlassTabBar(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .pressBounce(interaction, pressedScale = 0.88f)
+                            .pressBounce(interaction, pressedScale = 0.88f, feel = false)
                             .selectable(selected = chosen, interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(index) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,

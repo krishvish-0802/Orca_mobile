@@ -101,6 +101,7 @@ import com.orcamobile.core.designsystem.glass.GlassIconButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -409,6 +410,7 @@ fun PrepareRoute(
 @Composable
 private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.prepare_project_menu))
@@ -434,7 +436,10 @@ private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.prepare_dark_build_area)) },
                 trailingIcon = { Switch(checked = state.darkBuildArea, onCheckedChange = null) },
-                onClick = { onIntent(PrepareIntent.SetDarkBuildArea(!state.darkBuildArea)) },
+                onClick = {
+                    haptics.select()
+                    onIntent(PrepareIntent.SetDarkBuildArea(!state.darkBuildArea))
+                },
             )
         }
     }
@@ -527,6 +532,7 @@ fun PrepareScreen(
     plateCovered: Boolean = false,
 ) {
     // A GL surface can't be blurred: a still of it goes on top while covered.
+    PrepareFeel(state)
     var sliceDetails by rememberSaveable { mutableStateOf(false) }
     var dockOpen by rememberSaveable { mutableStateOf(false) }
     var sending by rememberSaveable { mutableStateOf(false) }
@@ -1094,6 +1100,7 @@ private fun PresetChip(label: String, value: String?, enabled: Boolean, modified
 @Composable
 private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent) -> Unit) {
     val summary = preview.summary
+    val haptics = rememberHaptics()
     StatusCard(title = stringResource(R.string.prepare_preview_title)) {
         val zs = summary.layerZs
         Text(
@@ -1110,7 +1117,10 @@ private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent)
             RangeSlider(
                 value = preview.layers.first.toFloat()..preview.layers.last.toFloat(),
                 onValueChange = { range ->
-                    onIntent(PrepareIntent.SetPreviewLayers(range.start.roundToInt()..range.endInclusive.roundToInt()))
+                    val layers = range.start.roundToInt()..range.endInclusive.roundToInt()
+                    // A tick for every layer the slider passes.
+                    if (layers != preview.layers) haptics.detent(major = layers.last % 10 == 0 || layers.first % 10 == 0)
+                    onIntent(PrepareIntent.SetPreviewLayers(layers))
                 },
                 valueRange = 0f..(summary.layerCount - 1).toFloat(),
                 modifier = Modifier.fillMaxWidth(),
@@ -1367,3 +1377,49 @@ data class ObjectToolsUi(
     val onTexture: (TextureIntent) -> Unit = {},
     val onPickTexture: () -> Unit = {},
 )
+
+/**
+ * What the plate's moments feel like: a tick as an object is picked, a light
+ * tick every tenth of a slice, a swell and two clicks when it's done (two
+ * knocks when it fails), the same when a print is sent or isn't. Only on
+ * changes seen here: coming back to the screen plays nothing.
+ */
+@Composable
+private fun PrepareFeel(state: PrepareUiState) {
+    val haptics = rememberHaptics()
+    var selection by remember { mutableStateOf(state.selection) }
+    LaunchedEffect(state.selection) {
+        if (state.selection != null && state.selection != selection) haptics.tick()
+        selection = state.selection
+    }
+    val slice = state.slice
+    var sliced by remember { mutableStateOf(slice) }
+    val tenth = (slice as? SliceUiState.Running)?.percent?.div(10)
+    var lastTenth by remember { mutableStateOf(tenth) }
+    LaunchedEffect(tenth) {
+        if (tenth != null && lastTenth != null && tenth > lastTenth!!) haptics.tick()
+        lastTenth = tenth
+    }
+    LaunchedEffect(slice::class) {
+        if (sliced is SliceUiState.Running) {
+            when (slice) {
+                is SliceUiState.Done -> haptics.success()
+                is SliceUiState.Failed -> haptics.error()
+                else -> Unit
+            }
+        }
+        sliced = slice
+    }
+    val status = state.printHost.status
+    var sent by remember { mutableStateOf(status) }
+    LaunchedEffect(status::class) {
+        if (sent is PrintHostStatus.Sending) {
+            when (status) {
+                is PrintHostStatus.Sent -> haptics.success()
+                is PrintHostStatus.Failed -> haptics.error()
+                else -> Unit
+            }
+        }
+        sent = status
+    }
+}

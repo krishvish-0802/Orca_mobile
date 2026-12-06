@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 
@@ -68,6 +71,13 @@ internal fun Dock(
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     val padding = with(LocalDensity.current) { 12.dp.roundToPx() }
     var grip by remember { mutableIntStateOf(0) }
+    val haptics = rememberHaptics()
+    var settled by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        // A thud as it opens or folds (not when first shown).
+        if (open != settled) haptics.snap()
+        settled = open
+    }
     var slice by remember { mutableIntStateOf(0) }
     // Up to open, down to fold; let go, and it springs back into place.
     val drag = Modifier.pointerInput(Unit) {
@@ -81,6 +91,9 @@ internal fun Dock(
             onDragCancel = { scope.launch { pull.animateTo(0f, OrcaMotion.bouncy()) } },
         ) { change, amount ->
             change.consume()
+            // A tick as the pull goes far enough to open or fold it on letting go.
+            val far = kotlin.math.abs(pull.value) >= threshold
+            if (!far && kotlin.math.abs(pull.value + amount * 0.5f) >= threshold) haptics.tick()
             // Rubber: it follows the finger less the further it goes.
             val resistance = 0.5f / (1f + kotlin.math.abs(pull.value) / (threshold * 4f))
             scope.launch { pull.snapTo(pull.value + amount * resistance) }

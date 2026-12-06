@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -18,6 +19,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,14 +40,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * What glass laid over it frosts: content marked with [glassSource]. (Views of
@@ -160,9 +163,24 @@ fun Modifier.glass(
         .border(1.dp, rim, shape)
 }
 
-/** Sinks a little while pressed and springs back with a bounce when let go. */
+/**
+ * Sinks a little while pressed and springs back with a bounce when let go;
+ * with [feel], a click under the finger as it goes down and a lighter one as
+ * it comes up, like a real button.
+ */
 @Composable
-fun Modifier.pressBounce(interaction: InteractionSource, pressedScale: Float = OrcaMotion.PRESSED_SCALE): Modifier {
+fun Modifier.pressBounce(interaction: InteractionSource, pressedScale: Float = OrcaMotion.PRESSED_SCALE, feel: Boolean = true): Modifier {
+    val haptics = rememberHaptics()
+    if (feel) {
+        LaunchedEffect(interaction) {
+            interaction.interactions.collect {
+                when (it) {
+                    is PressInteraction.Press -> haptics.press()
+                    is PressInteraction.Release -> haptics.release()
+                }
+            }
+        }
+    }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) pressedScale else 1f, OrcaMotion.bouncy(), label = "press")
     return graphicsLayer {

@@ -32,15 +32,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -88,7 +87,7 @@ fun ValueWheel(
             handed = 0f
         }
     }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val tickPx = with(LocalDensity.current) { TICK_SPACING.toPx() }
     val measurer = rememberTextMeasurer()
@@ -99,10 +98,15 @@ fun ValueWheel(
         val lowest = (range.start - currentBase).toFloat()
         val highest = (range.endInclusive - currentBase).toFloat()
         val next = value.coerceIn(lowest, highest)
-        // A click each time a major tick passes the middle.
-        val before = floor((currentBase + turned) / (step * majorEvery))
-        val after = floor((currentBase + next) / (step * majorEvery))
-        if (before != after) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        // A tick for every step that passes the middle, a firm click on the major ones,
+        // a knock on reaching either end.
+        val before = floor((currentBase + turned) / step).toLong()
+        val after = floor((currentBase + next) / step).toLong()
+        if (next != value && turned != next) {
+            haptics.limit()
+        } else if (before != after) {
+            haptics.detent(major = Math.floorMod(after, majorEvery.toLong()) == 0L)
+        }
         turned = next
         if (turned != handed) {
             currentOnChange(currentBase + handed, currentBase + turned)
