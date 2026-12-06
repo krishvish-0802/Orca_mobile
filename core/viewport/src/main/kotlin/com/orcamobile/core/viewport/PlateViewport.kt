@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,8 +40,11 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.orcamobile.core.designsystem.component.ValueWheel
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.MeshToolsJson
 import com.orcamobile.core.engine.NativePreviewRegistry
@@ -74,6 +78,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -138,6 +143,8 @@ fun PlateViewport(
     handleMode: HandleMode = HandleMode.MOVE,
     /** The selection's transform (or its picked part's): the values the rotate and scale wheels start from. */
     handleTransform: InstanceTransform? = null,
+    /** How much of the plate's foot something covers (an opened dock): the wheels sit above it. */
+    footInset: Dp = 0.dp,
     /**
      * Painting the selected object with this brush: one finger paints, two turn
      * and zoom the camera, and nothing moves. [onPainted] follows each stroke
@@ -404,10 +411,6 @@ fun PlateViewport(
                                 text != null && surface.embossHits(text, position.x, position.y)
                             },
                             onDrag = { _, to -> currentText?.let { surface.embossDrag(it, to.x, to.y) } ?: false },
-                            onTwist = { degrees ->
-                                // Screen angles grow clockwise; seen from the surface that is a negative turn.
-                                currentText?.let { surface.embossRotate(it, -degrees * (PI.toFloat() / 180f)) } ?: false
-                            },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -437,7 +440,6 @@ fun PlateViewport(
                         plateGestures(
                             grabsSelection = { false },
                             onDrag = { _, _ -> false },
-                            onTwist = { false },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -564,15 +566,6 @@ fun PlateViewport(
                                     surface.moveSelection(from.x, from.y, to.x, to.y)
                                 }
                             },
-                            onTwist = { degrees ->
-                                // Screen angles grow clockwise; seen from above that is a negative turn about Z.
-                                val radians = -degrees * (PI.toFloat() / 180f)
-                                when {
-                                    !currentEditable || currentSelection == null -> false
-                                    currentVolume != null -> surface.rotateVolume(radians)
-                                    else -> surface.rotateSelection(radians)
-                                }
-                            },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -600,6 +593,27 @@ fun PlateViewport(
                     true
                 }
             }
+            // Turning the text: a wheel, not a twist of two fingers (pinching only zooms).
+            GlassSurface(
+                shape = RoundedCornerShape(28.dp),
+                blur = false,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + footInset)
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth(),
+            ) {
+                ValueWheel(
+                    base = 0.0,
+                    onChange = { from, to ->
+                        currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
+                    },
+                    onSettled = { currentOnTextMoved() },
+                    format = { "${it.roundToInt()}°" },
+                    labelEvery = 15,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
         }
         // The handles work on one object; a multi-selection moves and turns by touch.
         if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null && !surfaceTaps) {
@@ -619,7 +633,11 @@ fun PlateViewport(
                     surface = surface,
                     onEdited = onEdited,
                     axisColours = AXIS_COLORS,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 480.dp).fillMaxWidth(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + footInset)
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(),
                 )
             }
         }
@@ -798,13 +816,13 @@ private suspend fun PointerInputScope.textureGestures(
 
 /**
  * One finger orbits, or drags the selection when it starts on it ([grabsSelection]);
- * two or more pan, pinch-zoom and twist. [onDrag] and [onTwist] return whether
- * they changed the plate; [onEdited] follows a gesture that did.
+ * two or more pan and pinch-zoom, nothing else: a twist of the fingers while
+ * pinching turns nothing (turning is the rotate wheel's). [onDrag] returns
+ * whether it changed the plate; [onEdited] follows a gesture that did.
  */
 private suspend fun PointerInputScope.plateGestures(
     grabsSelection: (Offset) -> Boolean,
     onDrag: (from: Offset, to: Offset) -> Boolean,
-    onTwist: (degrees: Float) -> Boolean,
     onOrbit: (Offset) -> Unit,
     onPan: (Offset) -> Unit,
     onZoom: (Float, Offset) -> Unit,
@@ -842,10 +860,8 @@ private suspend fun PointerInputScope.plateGestures(
                 pressed.size >= 2 -> {
                     val pan = event.calculatePan()
                     val zoom = event.calculateZoom()
-                    val rotation = event.calculateRotation()
                     if (pan != Offset.Zero) onPan(pan)
                     if (zoom != 1f) onZoom(zoom, event.calculateCentroid(useCurrent = true))
-                    if (rotation != 0f) edited = onTwist(rotation) || edited
                     event.changes.forEach { it.consume() }
                 }
             }

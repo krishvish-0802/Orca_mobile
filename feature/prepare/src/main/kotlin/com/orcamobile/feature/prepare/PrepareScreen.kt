@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -560,7 +561,10 @@ fun PrepareScreen(
         val needsPanel = preview != null || state.meshTool != null || state.paint != null
         LaunchedEffect(needsPanel) { if (needsPanel) dockOpen = true }
         var peek by remember { mutableIntStateOf(0) }
+        var docked by remember { mutableIntStateOf(0) }
         val peekDp = with(LocalDensity.current) { peek.toDp() }
+        // What the opened dock covers of the plate's foot: the toolbar and wheels rise above it.
+        val footInset = with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().padding(bottom = peekDp)) {
                 PlateViewport(
@@ -584,6 +588,7 @@ fun PrepareScreen(
                     highlightedVolume = list.selectedVolume,
                     handleMode = state.handleMode,
                     handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
+                    footInset = footInset,
                     paint = state.paint,
                     paintPalette = state.paint?.let { paletteFor(it.kind, state.choices.slotColoursOrDefault()) }.orEmpty(),
                     // Parts in their filament's colour, as the desktop draws them, one filament or several.
@@ -645,7 +650,7 @@ fun PrepareScreen(
                 // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
                 val wheel = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
                 if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel) {
-                    PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                    PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + footInset))
                 }
                 val gestureHint = when {
                     state.paint != null -> R.string.prepare_paint_gestures
@@ -724,7 +729,7 @@ fun PrepareScreen(
                 onOpenChange = { dockOpen = it },
                 summary = dockSummary(state),
                 onFolded = { peek = it },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height },
                 bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

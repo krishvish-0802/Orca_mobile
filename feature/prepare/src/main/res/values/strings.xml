@@ -252,7 +252,7 @@
     <string name="prepare_paint_fuzzy_disabled">Fuzzy skin is disabled for this object, so painted fuzzy skin will not print.</string>
     <string name="prepare_paint_fuzzy_enable">Enable painted fuzzy skin for this object</string>
     <string name="prepare_paint_done">Done</string>
-    <string name="prepare_paint_gestures">One finger paints · two fingers turn and zoom</string>
+    <string name="prepare_paint_gestures">One finger paints · two fingers orbit and zoom</string>
     <string name="prepare_paint_hint_supports">Enforcers add support where you paint, blockers keep it away. They need Enable support on; with a manual support type, support goes only where you paint.</string>
     <string name="prepare_paint_hint_seam">Enforcers pull the seam onto what you paint, blockers keep it off.</string>
     <string name="prepare_paint_hint_fuzzy">The painted surface prints with a fuzzy, textured finish.</string>
@@ -261,7 +261,7 @@
     <string name="prepare_handle_rotate">Rotate</string>
     <string name="prepare_handle_scale">Scale</string>
     <string name="prepare_parts_hint">Tap a part or modifier here or on the plate to pick it.</string>
-    <string name="prepare_parts_hint_selected">On the plate: drag it to move it and twist two fingers to turn it. Choose Move, Rotate or Scale at the plate\'s left edge for handles on the right that raise it, turn it about X, Y or Z, or size it. Tap empty space to finish.</string>
+    <string name="prepare_parts_hint_selected">On the plate: drag it to move it. Choose Move, Rotate or Scale at the plate\'s left edge: Rotate and Scale bring a wheel along the plate\'s foot to turn it about X, Y or Z or size it. Tap empty space to finish.</string>
     <string name="prepare_kind_part">Part</string>
     <string name="prepare_kind_negative">Negative volume</string>
     <string name="prepare_kind_modifier">Modifier</string>
@@ -424,8 +424,8 @@
     <string name="prepare_emboss_delete">Delete</string>
     <string name="prepare_emboss_surface">Wrap onto the surface</string>
     <string name="prepare_emboss_surface_hint">The letters follow a curved surface instead of standing flat on it.</string>
-    <string name="prepare_emboss_editing">Editing: changes apply to this text. Drag it to move it, twist two fingers to turn it, drag Size to scale it. Tap the surface to move it there.</string>
-    <string name="prepare_emboss_editing_gestures">Drag the text to move it · twist to turn it · Size handle scales it</string>
+    <string name="prepare_emboss_editing">Editing: changes apply to this text. Drag it to move it, turn the wheel to turn it, drag Size to scale it. Tap the surface to move it there.</string>
+    <string name="prepare_emboss_editing_gestures">Drag the text to move it · the wheel turns it · Size handle scales it</string>
     <string name="prepare_emboss_font_missing">This text\'s font (%1$s) is not on this phone: edits use %2$s.</string>
     <string name="prepare_paint_kind_modifier">Modifier</string>
     <string name="prepare_paint_modifier_which">Painted modifier</string>
