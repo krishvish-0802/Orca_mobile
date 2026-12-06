@@ -9,7 +9,9 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,9 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +81,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -590,13 +593,13 @@ fun PlateViewport(
             )
         }
         if (editingText != null && surfaceTaps && preview == null) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                DragHandle("Size", "⇕", MaterialTheme.colorScheme.primary, onEdited = {}) { _, _, upDp ->
-                    onTextResize(exp(upDp * SCALE_PER_DP).toDouble())
-                    true
-                }
-            }
-            // Turning the text: a wheel, not a twist of two fingers (pinching only zooms).
+            // One wheel for the text, turning it or sizing it: the switch at the right edge says which.
+            var sizing by rememberSaveable { mutableStateOf(false) }
+            TextWheelSwitch(
+                sizing = sizing,
+                onSizing = { sizing = it },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+            )
             GlassSurface(
                 shape = RoundedCornerShape(28.dp),
                 blur = false,
@@ -606,16 +609,31 @@ fun PlateViewport(
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
             ) {
-                ValueWheel(
-                    base = 0.0,
-                    onChange = { from, to ->
-                        currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
-                    },
-                    onSettled = { currentOnTextMoved() },
-                    format = { "${it.roundToInt()}°" },
-                    labelEvery = 15,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+                // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
+                key(sizing) {
+                    if (sizing) {
+                        ValueWheel(
+                            base = 100.0,
+                            onChange = { from, to -> if (from > 0) onTextResize(to / from) },
+                            onSettled = {},
+                            format = { "${it.roundToInt()} %" },
+                            labelEvery = 25,
+                            range = 5.0..2000.0,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    } else {
+                        ValueWheel(
+                            base = 0.0,
+                            onChange = { from, to ->
+                                currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
+                            },
+                            onSettled = { currentOnTextMoved() },
+                            format = { "${it.roundToInt()}°" },
+                            labelEvery = 15,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                }
             }
         }
         // The handles work on one object; a multi-selection moves and turns by touch.
@@ -664,7 +682,6 @@ data class BrimEarTap(val bedX: Double, val bedY: Double, val x: Double?, val y:
 private val AXIS_COLORS = listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5))
 
 /** Doubling for a drag of about 140 dp up, halving for 140 dp down. */
-private const val SCALE_PER_DP = 0.005f
 
 /**
  * A strip to drag up or down. [onDrag] gets the previous and current points
@@ -900,3 +917,30 @@ private fun WipeTower.holds(p: Offset): Boolean {
 
 /** How far around the tower a finger still grabs it, mm. */
 private const val TOWER_REACH_MM = 3.0
+
+/** Which the text's wheel does: turn (↻) or size (⇕), one above the other on a glass pill. */
+@Composable
+private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    GlassSurface(shape = RoundedCornerShape(28.dp), blur = false, modifier = modifier) {
+        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((size, symbol, label) in listOf(Triple(false, "↻", "Turn"), Triple(true, "⇕", "Size"))) {
+                val chosen = sizing == size
+                GlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    blur = false,
+                    tint = if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
+                    onClick = { onSizing(size) },
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val colour = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(symbol, color = colour, style = MaterialTheme.typography.titleMedium)
+                        Text(label, color = colour, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}

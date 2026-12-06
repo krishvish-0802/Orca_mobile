@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -99,6 +100,7 @@ import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassIconButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -671,13 +673,15 @@ fun PrepareScreen(
                     else -> null
                 }
                 if (gestureHint != null && preview == null) {
+                    // At the top, between undo and redo: the foot holds the tools' wheels and panels.
                     Text(
                         stringResource(gestureHint),
                         style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(8.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.small)
+                            .align(Alignment.TopCenter)
+                            .padding(start = 64.dp, end = 64.dp, top = 12.dp)
+                            .glass(MaterialTheme.shapes.medium, blur = false)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
