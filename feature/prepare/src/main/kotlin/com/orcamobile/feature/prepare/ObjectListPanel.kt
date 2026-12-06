@@ -440,7 +440,7 @@ internal fun kindLabel(kind: VolumeKind): Int = when (kind) {
     VolumeKind.PAINTED_MODIFIER -> R.string.prepare_kind_painted_modifier
 }
 
-private fun shapeLabel(shape: PrimitiveShape): Int = when (shape) {
+internal fun shapeLabel(shape: PrimitiveShape): Int = when (shape) {
     PrimitiveShape.CUBE -> R.string.prepare_shape_cube
     PrimitiveShape.CYLINDER -> R.string.prepare_shape_cylinder
     PrimitiveShape.SPHERE -> R.string.prepare_shape_sphere

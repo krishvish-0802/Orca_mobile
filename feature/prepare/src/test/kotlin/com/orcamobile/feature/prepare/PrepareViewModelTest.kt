@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.orcamobile.core.domain.engine.ConfigOptionCatalog
 import com.orcamobile.core.domain.engine.PresetCatalog
 import com.orcamobile.core.domain.engine.SlicingEngine
+import com.orcamobile.core.domain.model.ModelImportRepository
 import com.orcamobile.core.domain.model.UserSettingsRepository
 import com.orcamobile.core.domain.model.WorkspaceRepository
 import com.orcamobile.core.domain.presets.PresetPicker
@@ -382,6 +383,9 @@ class PrepareViewModelTest {
             SaveProjectUseCase(projects, PlateConfigResolver(printSettings), documents),
             documents,
             printers,
+            object : ModelImportRepository {
+                override suspend fun import(uri: String): Result<String> = Result.success(uri)
+            },
         )
     }
 

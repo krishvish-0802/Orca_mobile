@@ -3,21 +3,29 @@ package com.orcamobile.feature.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,11 +40,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -47,12 +59,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
-import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.glass.PillShape
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -62,6 +76,8 @@ import com.orcamobile.core.model.MachineState
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.viewport.PlateViewport
+import kotlin.math.abs
 
 @Composable
 fun HomeRoute(
@@ -71,6 +87,8 @@ fun HomeRoute(
     onOpenPrinters: () -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenDiscover: () -> Unit = {},
+    /** An empty plate, to add objects to. */
+    onOpenEmptyPlate: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -95,6 +113,7 @@ fun HomeRoute(
         state = state,
         onIntent = viewModel::onIntent,
         onPickModel = { picker.launch(arrayOf("*/*")) },
+        onOpenEmptyPlate = onOpenEmptyPlate,
         onOpenSettings = onOpenSettings,
         onOpenSetup = onOpenSetup,
         onOpenPrinters = onOpenPrinters,
@@ -116,6 +135,7 @@ fun HomeScreen(
     state: HomeUiState,
     onIntent: (HomeIntent) -> Unit,
     onPickModel: () -> Unit,
+    onOpenEmptyPlate: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenPrinters: () -> Unit = {},
@@ -124,26 +144,66 @@ fun HomeScreen(
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     Scaffold(containerColor = Color.Transparent) { padding ->
-        // One screen, no scrolling: the start and the printer (Discover is a tab of its own).
-        FitColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp + LocalFloatingBarInset.current),
-        ) {
-            Header(state.engine)
-            UpdateCard(state.update, onIntent)
+        Box(Modifier.fillMaxSize()) {
+            // The build area behind it all: a tap on any empty spot, or a swipe up, opens it empty.
             if (state.engine is EngineUiState.Ready) {
-                StartCard(state, onIntent, onPickModel)
-                PrinterCard(
-                    printer = state.printer,
-                    setup = state.printerSetup,
-                    onChoose = { choosing = it },
-                    onOpenPrinters = onOpenPrinters,
-                    onOpenSettings = onOpenSettings,
-                    onOpenCalibration = onOpenCalibration,
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(stringResource(R.string.home_run_setup))
+                HomePlate(state, onOpenEmptyPlate, Modifier.fillMaxSize())
+            }
+            // Plain columns, not scrolling ones: their empty spots pass touches on to the plate.
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp + LocalFloatingBarInset.current),
+            ) {
+                val ready = state.engine is EngineUiState.Ready
+                val printerCard: @Composable () -> Unit = {
+                    PrinterCard(
+                        printer = state.printer,
+                        setup = state.printerSetup,
+                        onChoose = { choosing = it },
+                        onOpenPrinters = onOpenPrinters,
+                        onOpenSettings = onOpenSettings,
+                        onOpenCalibration = onOpenCalibration,
+                    )
+                }
+                if (maxWidth > maxHeight) {
+                    // Landscape: the start on the left, the printer on the right, the plate between.
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Header(state.engine)
+                            UpdateCard(state.update, onIntent)
+                            if (ready) StartCard(state, onIntent, onPickModel)
+                            Spacer(Modifier.weight(1f))
+                            if (ready) EmptyPlateHint(Modifier.align(Alignment.CenterHorizontally))
+                        }
+                        if (ready) {
+                            Column(
+                                Modifier.widthIn(max = 420.dp).weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                printerCard()
+                                TextButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                    Text(stringResource(R.string.home_run_setup))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Header(state.engine)
+                        UpdateCard(state.update, onIntent)
+                        // The plate shows through here.
+                        Spacer(Modifier.weight(1f))
+                        if (ready) {
+                            EmptyPlateHint(Modifier.align(Alignment.CenterHorizontally))
+                            StartCard(state, onIntent, onPickModel)
+                            printerCard()
+                            TextButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                Text(stringResource(R.string.home_run_setup))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -226,11 +286,6 @@ private fun StartCard(state: HomeUiState, onIntent: (HomeIntent) -> Unit, onPick
             Text(
                 stringResource(R.string.home_open_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                stringResource(R.string.home_open_description),
-                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             if (state.importing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -435,5 +490,59 @@ private fun HomeScreenPreview() {
             onPickModel = {},
             onOpenSettings = {},
         )
+    }
+}
+
+/**
+ * The chosen printer's plate, still, behind the home screen. A tap on it, or
+ * a swipe up from it, opens it as an empty plate to add objects to.
+ */
+@Composable
+private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    val currentOpen by rememberUpdatedState(onOpen)
+    val swipe = with(LocalDensity.current) { 64.dp.toPx() }
+    Box(modifier) {
+        PlateViewport(
+            bed = state.bed,
+            project = null,
+            darkScene = state.darkBuildArea && isSystemInDarkTheme(),
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Over the plate, so the camera stays put: a tap, or a swipe up, opens it.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        var moved = Offset.Zero
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            moved = change.position - down.position
+                            if (!change.pressed) break
+                        }
+                        val tapped = moved.getDistance() < viewConfiguration.touchSlop
+                        val swipedUp = -moved.y > swipe && abs(moved.y) > abs(moved.x)
+                        if (tapped || swipedUp) {
+                            haptics.snap()
+                            currentOpen()
+                        }
+                    }
+                },
+        )
+    }
+}
+
+/** Says what the plate behind does: tap or swipe up for an empty one. */
+@Composable
+private fun EmptyPlateHint(modifier: Modifier = Modifier) {
+    Row(
+        modifier.glass(PillShape, blur = false).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.home_empty_plate_hint), style = MaterialTheme.typography.labelMedium)
     }
 }

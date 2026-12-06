@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,9 +63,15 @@ internal fun Dock(
     summary: String,
     onFolded: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Standing at the plate's side (landscape): always open, its content scrolling between the line and the bar. */
+    side: Boolean = false,
     bar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (side) {
+        SideDock(summary, modifier, bar, content)
+        return
+    }
     val pull = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val currentOpen by rememberUpdatedState(open)
@@ -152,6 +160,31 @@ internal fun Dock(
                 onFolded(grip + slice + 2 * padding)
             },
         ) { bar() }
+    }
+}
+
+/** The dock standing at the plate's right: what prints, then its content (scrolling), the slice bar at its foot. */
+@Composable
+private fun SideDock(summary: String, modifier: Modifier, bar: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .glass(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            summary,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+        bar()
     }
 }
 

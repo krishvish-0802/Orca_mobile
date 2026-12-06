@@ -14,7 +14,6 @@
     <string name="home_search">Search</string>
     <string name="home_print_settings">Print settings</string>
     <string name="home_open_title">Start a print</string>
-    <string name="home_open_description">Open an STL, 3MF, OBJ or STEP file to place it on the plate and slice it on this phone.</string>
     <string name="home_open_model">Open model</string>
     <string name="home_open_sample">Sample cube</string>
     <string name="home_update_title">Update available · build %1$d</string>
@@ -47,4 +46,5 @@
         <item quantity="one">%1$d printer</item>
         <item quantity="other">%1$d printers</item>
     </plurals>
+    <string name="home_empty_plate_hint">Tap the plate or swipe up for an empty one</string>
 </resources>

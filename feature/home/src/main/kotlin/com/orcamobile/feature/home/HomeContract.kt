@@ -4,6 +4,7 @@ import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.presets.UnsavedPrompt
 import com.orcamobile.core.domain.printer.ChosenPrinter
 import com.orcamobile.core.model.AppUpdate
+import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.EngineInfo
 import com.orcamobile.core.model.PresetChoices
 
@@ -13,6 +14,10 @@ data class HomeUiState(
     val printerSetup: PrinterSetupUiState = PrinterSetupUiState(),
     /** The printer prints go to and what it's doing; null until one is added. */
     val printer: ChosenPrinter? = null,
+    /** The chosen printer's bed, drawn behind the screen (a stock one until known). */
+    val bed: BedShape? = null,
+    /** The build area goes dark while the phone is in night mode. */
+    val darkBuildArea: Boolean = true,
     val importing: Boolean = false,
     val importError: String? = null,
     /** A newer build of the app on GitHub, and how getting it is going. */

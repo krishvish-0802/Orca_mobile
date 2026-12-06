@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -572,6 +574,8 @@ fun PrepareScreen(
         // (presets at a glance and the slice button) until pulled up or tapped open.
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
         val panelMax = maxHeight * PANEL_SHARE
+        // Landscape: the dock stands at the right, the plate fills the rest beside it.
+        val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
         // A tool or the preview needs its panel: the dock opens for it.
         val needsPanel = preview != null || state.meshTool != null || state.paint != null
@@ -580,9 +584,9 @@ fun PrepareScreen(
         var docked by remember { mutableIntStateOf(0) }
         val peekDp = with(LocalDensity.current) { peek.toDp() }
         // What the opened dock covers of the plate's foot: the toolbar and wheels rise above it.
-        val footInset = with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
+        val footInset = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(bottom = peekDp)) {
+            Box(Modifier.fillMaxSize().padding(bottom = if (wide) 0.dp else peekDp, end = if (wide) SIDE_DOCK_WIDTH else 0.dp)) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -667,6 +671,10 @@ fun PrepareScreen(
                 plateStill?.let { still ->
                     Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                 }
+                // An empty plate asks for something to print.
+                if (state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null) {
+                    EmptyPlateCard(onIntent, Modifier.align(Alignment.Center))
+                }
                 // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
                 val wheel = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
                 if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel) {
@@ -747,11 +755,16 @@ fun PrepareScreen(
                 }
             }
             Dock(
-                open = dockOpen,
+                open = dockOpen || wide,
                 onOpenChange = { dockOpen = it },
                 summary = dockSummary(state),
                 onFolded = { peek = it },
-                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height },
+                side = wide,
+                modifier = if (wide) {
+                    Modifier.align(Alignment.CenterEnd).width(SIDE_DOCK_WIDTH).fillMaxHeight()
+                } else {
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height }
+                },
                 bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -760,7 +773,8 @@ fun PrepareScreen(
                 // The selected object's or the tool's panel, up to a share of the screen; it
                 // only scrolls on a screen too short for it.
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = panelMax).verticalScroll(rememberScrollState()),
+                    // At the side (landscape) the dock scrolls as a whole; at the foot, this panel.
+                    if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().heightIn(max = panelMax).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                 if (preview == null && state.meshTool == MeshTool.CUT) {
@@ -828,6 +842,9 @@ fun PrepareScreen(
         }
     }
 }
+
+/** The dock's width standing at the right of the plate (landscape). */
+private val SIDE_DOCK_WIDTH = 380.dp
 
 /** At most this share of the screen goes to the object's or tool's panel; the plate keeps the rest. */
 private const val PANEL_SHARE = 0.45f

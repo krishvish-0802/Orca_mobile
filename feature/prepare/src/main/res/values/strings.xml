@@ -560,4 +560,11 @@
         <item quantity="other">%1$d things to check · tap to see them</item>
     </plurals>
     <string name="prepare_dark_build_area">Dark build area at night</string>
+    <string name="prepare_tool_add">Add</string>
+    <string name="prepare_tool_adding">Adding…</string>
+    <string name="prepare_add_title">Add to the plate</string>
+    <string name="prepare_add_from_phone">A model from your phone</string>
+    <string name="prepare_add_shape">Or a shape</string>
+    <string name="prepare_empty_title">An empty plate</string>
+    <string name="prepare_empty_body">Add a model from your phone (STL, 3MF, OBJ, STEP), or start from a shape.</string>
 </resources>

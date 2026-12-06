@@ -103,7 +103,7 @@ class HomeViewModelTest {
         imports: ModelImportRepository = FakeImports(Result.success("/models/benchy.stl")),
     ): HomeViewModel {
         val picker = PresetPicker(FakePresets(), settings)
-        return HomeViewModel(GetEngineStatusUseCase(FixedEngine(status)), picker, imports, samples, updates, PresetSwitcher(picker, printSettings, optionCatalog), settings, watchPrinter)
+        return HomeViewModel(GetEngineStatusUseCase(FixedEngine(status)), picker, imports, samples, updates, PresetSwitcher(picker, printSettings, optionCatalog), settings, watchPrinter, FakePresets())
     }
 
     /** No changed settings: preset changes never ask. */

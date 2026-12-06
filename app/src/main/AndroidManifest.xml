@@ -17,8 +17,11 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
+            <!-- Turning the phone re-lays the screens out instead of starting the activity
+                 again, so the 3D plate keeps its GL surface and Discover's pages stay loaded. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

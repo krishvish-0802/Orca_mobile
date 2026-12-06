@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -186,11 +187,13 @@ fun CalibrationScreen(
 private fun TestGroup(title: Int, kinds: List<CalibrationKind>, onIntent: (CalibrationIntent) -> Unit) {
     SectionHeader(stringResource(title))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (row in kinds.chunked(2)) {
+        // Two to a row on a phone held upright, four when it's on its side (or on a tablet).
+        val perRow = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
+        for (row in kinds.chunked(perRow)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                 for (kind in row) TestTile(kind, Modifier.weight(1f).fillMaxHeight()) { onIntent(CalibrationIntent.Open(kind)) }
-                // An odd one out keeps the width of a pair.
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                // A short last row keeps its tiles the width of the others.
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

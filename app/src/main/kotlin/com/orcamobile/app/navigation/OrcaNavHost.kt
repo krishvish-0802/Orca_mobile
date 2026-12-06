@@ -67,6 +67,7 @@ import com.orcamobile.feature.devices.PrinterRoute
 import com.orcamobile.feature.devices.PrintersRoute
 import com.orcamobile.feature.discover.DiscoverRoute
 import com.orcamobile.feature.home.HomeRoute
+import com.orcamobile.feature.prepare.NEW_PLATE
 import com.orcamobile.feature.prepare.PREPARE_MODEL_PATH_ARG
 import com.orcamobile.feature.prepare.PrepareRoute
 import com.orcamobile.feature.prepare.preparePaths
@@ -136,7 +137,8 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     // view drawn into a second picture flickers. While one is on screen, even sliding in or
     // out, the bar is tinted instead.
     val visible by navController.visibleEntries.collectAsState()
-    val capturable = visible.none { it.destination.route == Routes.DISCOVER }
+    // Nor one drawing the plate (Home's, behind it): a GL surface isn't in the picture either.
+    val capturable = visible.none { it.destination.route == Routes.DISCOVER || it.destination.route == Routes.HOME }
     val bar = remember { FloatingBarState() }
     val tabBarShown = tab >= 0 && !bar.hidden
     val goToTab: (String) -> Unit = { target -> navController.navigate(target) { tabOptions(navController) } }
@@ -164,6 +166,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
                 onOpenPrinters = { goToTab(Routes.PRINTERS) },
                 onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
                 onOpenDiscover = { goToTab(Routes.discover()) },
+                onOpenEmptyPlate = { navController.navigate(Routes.prepare(NEW_PLATE)) },
             )
         }
         page(

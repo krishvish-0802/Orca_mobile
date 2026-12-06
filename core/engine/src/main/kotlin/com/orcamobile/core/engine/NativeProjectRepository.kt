@@ -5,7 +5,9 @@ import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.engine.jni.NativeEngine
 import com.orcamobile.core.model.HistoryAction
 import com.orcamobile.core.model.HistoryState
+import com.orcamobile.core.model.ModelObjectInfo
 import com.orcamobile.core.model.PlateConfig
+import com.orcamobile.core.model.PrimitiveShape
 import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.ProjectPresets
 import com.orcamobile.core.model.ProjectSummary
@@ -42,6 +44,32 @@ class NativeProjectRepository @Inject constructor(
             ProjectSummary(registry.register(loaded.handle), paths.first(), loaded.objects)
         }
     }
+
+    override suspend fun createEmpty(name: String): Result<ProjectSummary> = withContext(dispatchers.io) {
+        runCatching {
+            if (!BuildConfig.NATIVE_ENGINE_BUNDLED) throw EngineException("This build does not include the native engine.")
+            NativeEngine.loadError?.let { throw EngineException(it) }
+            environment.ensureInitialized()
+            val loaded = EngineJson.loadedProject(NativeEngine.nativeProjectEmpty(name)).getOrThrow()
+            ProjectSummary(registry.register(loaded.handle), name, loaded.objects)
+        }
+    }
+
+    override suspend fun addFiles(id: ProjectId, paths: List<String>, x: Double, y: Double): Result<List<ModelObjectInfo>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                val handle = registry.handleOf(id) ?: throw EngineException("The project is no longer loaded")
+                EngineJson.projectObjects(NativeEngine.nativeProjectAddFiles(handle, paths.toTypedArray(), x, y)).getOrThrow()
+            }
+        }
+
+    override suspend fun addShape(id: ProjectId, shape: PrimitiveShape, sizeMm: Double, x: Double, y: Double): Result<List<ModelObjectInfo>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                val handle = registry.handleOf(id) ?: throw EngineException("The project is no longer loaded")
+                EngineJson.projectObjects(NativeEngine.nativeProjectAddShape(handle, shape.nativeValue, sizeMm, x, y)).getOrThrow()
+            }
+        }
 
     override suspend fun centerOn(id: ProjectId, x: Double, y: Double) = withContext(dispatchers.io) {
         registry.handleOf(id)?.let { NativeEngine.nativeProjectCenterOn(it, x, y) }

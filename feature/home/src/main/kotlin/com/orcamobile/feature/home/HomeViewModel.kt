@@ -2,6 +2,7 @@ package com.orcamobile.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orcamobile.core.domain.engine.PresetCatalog
 import com.orcamobile.core.domain.model.ModelImportRepository
 import com.orcamobile.core.domain.model.SampleModelRepository
 import com.orcamobile.core.domain.model.UserSettingsRepository
@@ -37,6 +38,7 @@ class HomeViewModel @Inject constructor(
     private val switcher: PresetSwitcher,
     private val settings: UserSettingsRepository,
     private val watchPrinter: WatchChosenPrinterUseCase,
+    private val catalog: PresetCatalog,
 ) : ViewModel() {
 
     private var lastCheck = 0L
@@ -57,7 +59,16 @@ class HomeViewModel @Inject constructor(
                 if (!settings.setupDone()) _events.send(HomeEvent.OpenSetup)
                 presets.load()
             }
-            viewModelScope.launch { presets.choices.collect { choices -> _state.update { it.copy(printerSetup = choices) } } }
+            viewModelScope.launch {
+                presets.choices.collect { choices ->
+                    _state.update { it.copy(printerSetup = choices) }
+                    // The chosen printer's bed, for the plate behind the screen.
+                    val chosen = choices.selection
+                    val bed = chosen?.let { catalog.bedShape(it.vendor, it.printer).getOrNull() }
+                    if (bed != null && bed != _state.value.bed) _state.update { it.copy(bed = bed) }
+                }
+            }
+            viewModelScope.launch { settings.darkBuildArea.collect { dark -> _state.update { it.copy(darkBuildArea = dark) } } }
             viewModelScope.launch { watchPrinter().collect { printer -> _state.update { it.copy(printer = printer) } } }
         }
     }

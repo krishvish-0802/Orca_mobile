@@ -52,7 +52,7 @@ private const val NOTICE_MILLIS = 4_000L
 /** The most copies the copies sheet offers at once. */
 private const val MAX_COPIES = 50
 
-private enum class PlateSheet { ARRANGE_OPTIONS, COPIES, TO_PLATE, ALIGN }
+private enum class PlateSheet { ADD, ARRANGE_OPTIONS, COPIES, TO_PLATE, ALIGN }
 
 /**
  * The plate tools along the bottom of the plate: arrange (and its settings),
@@ -73,6 +73,9 @@ internal fun PlateToolbar(state: PrepareUiState, onIntent: (PrepareIntent) -> Un
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ToolButton(Icons.Filled.Add, stringResource(R.string.prepare_tool_add), enabled) {
+                sheet = PlateSheet.ADD
+            }
             ToolButton(OrcaIcons.Arrange, stringResource(R.string.prepare_tool_arrange), enabled) {
                 onIntent(PrepareIntent.Arrange)
             }
@@ -129,6 +132,7 @@ internal fun PlateToolbar(state: PrepareUiState, onIntent: (PrepareIntent) -> Un
     }
 
     when (sheet) {
+        PlateSheet.ADD -> AddObjectsSheet(onIntent) { sheet = null }
         PlateSheet.ARRANGE_OPTIONS -> ArrangeOptionsSheet(
             options = state.arrangeOptions,
             onChange = { onIntent(PrepareIntent.SetArrangeOptions(it)) },
@@ -228,6 +232,7 @@ private fun PlateTask.runningLabel(): Int = when (this) {
     PlateTask.ARRANGE_ALL -> R.string.prepare_tool_arranging_all
     PlateTask.ALIGN -> R.string.prepare_tool_aligning
     PlateTask.PLATES -> R.string.prepare_tool_plates
+    PlateTask.ADD -> R.string.prepare_tool_adding
 }
 
 @Composable

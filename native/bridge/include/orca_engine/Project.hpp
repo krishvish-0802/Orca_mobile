@@ -160,6 +160,16 @@ public:
     // the first loaded as load() does, the others' objects added to its plate
     // (their own plates and settings left out). Arranging them is the caller's.
     static std::unique_ptr<Project> load_all(const std::vector<std::string>& paths);
+
+    // A project with nothing on it yet: an empty plate to add objects to.
+    static std::unique_ptr<Project> empty(const std::string& name);
+
+    // The files' objects added as objects of their own, each set down at (x, y) on the bed
+    // (on the current plate). Throws when a file has nothing printable.
+    void add_files(const std::vector<std::string>& paths, double x, double y);
+
+    // A new object of `shape`, `size_mm` across, set down at (x, y) on the bed (current plate).
+    void add_shape(PrimitiveShape shape, double size_mm, double x, double y);
     // A project of [model] as built (a calibration test), named [name]; object i
     // goes on plate plates[i] (the first plate for those not listed).
     static std::unique_ptr<Project> adopt(Slic3r::Model&& model, const std::string& name, const std::vector<int>& plates = {});

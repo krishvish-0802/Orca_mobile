@@ -43,6 +43,12 @@ internal object NativeEngine {
 
     @JvmStatic external fun nativeProjectObjects(handle: Long): String
 
+    @JvmStatic external fun nativeProjectEmpty(name: String): String
+
+    @JvmStatic external fun nativeProjectAddFiles(handle: Long, paths: Array<String>, x: Double, y: Double): String
+
+    @JvmStatic external fun nativeProjectAddShape(handle: Long, shape: Int, size: Double, x: Double, y: Double): String
+
     /**
      * A calibration test as a new project: `{"handle","objects","settings":{..},"name","notes":[..]}`
      * or `{"error"}`. [request] is the test's parameters; the settings are [presets] with [keys] = [values].

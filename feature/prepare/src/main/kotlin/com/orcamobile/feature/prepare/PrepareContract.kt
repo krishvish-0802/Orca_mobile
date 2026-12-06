@@ -17,6 +17,7 @@ import com.orcamobile.core.model.PlateInfo
 import com.orcamobile.core.model.PresetChoices
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PresetSelection
+import com.orcamobile.core.model.PrimitiveShape
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintStartOptions
@@ -169,6 +170,9 @@ enum class PlateTask {
 
     /** Adding, removing, switching or changing a plate. */
     PLATES,
+
+    /** Adding objects (files from the phone, shapes). */
+    ADD,
 }
 
 /** The desktop's mesh tools, each with a view model of its own. */
@@ -296,7 +300,16 @@ sealed interface PrintHostStatus {
     data class Failed(val message: String) : PrintHostStatus
 }
 
+/** Opens Prepare on an empty plate (in place of a model's path): objects are added there. */
+const val NEW_PLATE = "new:plate"
+
 sealed interface PrepareIntent {
+    /** Adds the documents at [uris] (from the phone) as objects of their own, in the middle of the bed. */
+    data class AddFiles(val uris: List<String>) : PrepareIntent
+
+    /** Adds a new object of [shape] in the middle of the bed. */
+    data class AddShape(val shape: PrimitiveShape) : PrepareIntent
+
     data object Slice : PrepareIntent
 
     data class Select(val instance: InstanceRef?) : PrepareIntent
