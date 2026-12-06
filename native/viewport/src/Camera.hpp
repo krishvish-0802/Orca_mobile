@@ -4,7 +4,8 @@
 
 namespace orca::viewport {
 
-// An orbit camera around a target point, Z up. Angles in radians.
+// An orbit camera around a target point, Z up. Angles in radians. It turns
+// freely all the way round, over the top and under the bed.
 class Camera {
 public:
     using Vec3 = Eigen::Vector3f;
@@ -28,6 +29,9 @@ public:
 
 private:
     Vec3 forward() const;
+    // Across the screen to the right: from the heading alone, so it stays
+    // steady over the top and under the bed.
+    Vec3 right() const;
     // World units per pixel on the plane through the target facing the camera.
     float world_per_pixel() const;
 

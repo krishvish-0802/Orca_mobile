@@ -73,6 +73,8 @@ data class PrepareUiState(
     val plateNotice: PlateNotice? = null,
     /** The selected instance's transform, for the object panel. */
     val transform: InstanceTransform? = null,
+    /** The build area goes dark while the phone is in night mode. */
+    val darkBuildArea: Boolean = true,
     /** Scaling one axis scales all three. */
     val uniformScale: Boolean = true,
     /** The next tap on an object lays it on the side tapped. */
@@ -333,6 +335,9 @@ sealed interface PrepareIntent {
 
     /** Saves the project to a new document (asks where). */
     data object SaveProjectAs : PrepareIntent
+
+    /** Whether the build area goes dark while the phone is in night mode. */
+    data class SetDarkBuildArea(val dark: Boolean) : PrepareIntent
 
     data object DismissSaveResult : PrepareIntent
 

@@ -40,6 +40,8 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     /** Native viewport handle; 0 while detached. Read on the GL thread. */
     @Volatile
     private var handle = 0L
+    @Volatile
+    private var dark = false
 
     private var bed: FloatArray? = null
     private var bedHeight = 0f
@@ -85,6 +87,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         if (handle == 0L) {
             handle = NativeViewport.nativeCreate()
             bed?.let { NativeViewport.nativeSetBed(handle, it, bedHeight) }
+            NativeViewport.nativeSetDark(handle, dark)
             NativeViewport.nativeSetFilamentColours(handle, filamentColours)
             NativeViewport.nativeShowWipeTower(handle, wipeTower)
             if (projectHandle != 0L) showProjectOnGlThread(projectHandle)
@@ -196,6 +199,16 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         if (h == 0L || anchor.size < 3) return null
         return NativeViewport.nativeVerticalDrag(h, anchor[0].toFloat(), anchor[1].toFloat(), anchor[2].toFloat(), x0, y0, x1, y1)
             .takeIf { it.isFinite() }
+    }
+
+    /** The build area by night (dark backdrop and floor) or by day. */
+    fun setDark(dark: Boolean) {
+        if (dark == this.dark) return
+        this.dark = dark
+        if (handle != 0L) {
+            NativeViewport.nativeSetDark(handle, dark)
+            requestRender()
+        }
     }
 
     fun setBed(outline: FloatArray?, maxHeight: Float) {

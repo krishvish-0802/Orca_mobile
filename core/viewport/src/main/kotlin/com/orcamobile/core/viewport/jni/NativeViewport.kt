@@ -18,6 +18,8 @@ internal object NativeViewport {
     /** [outline] is x0, y0, x1, y1, ... in mm. */
     @JvmStatic external fun nativeSetBed(handle: Long, outline: FloatArray, maxHeight: Float)
 
+    @JvmStatic external fun nativeSetDark(handle: Long, dark: Boolean)
+
     @JvmStatic external fun nativeShowProject(handle: Long, projectHandle: Long)
 
     @JvmStatic external fun nativeClearMesh(handle: Long)

@@ -559,4 +559,5 @@
         <item quantity="one">%1$d thing to check · tap to see it</item>
         <item quantity="other">%1$d things to check · tap to see them</item>
     </plurals>
+    <string name="prepare_dark_build_area">Dark build area at night</string>
 </resources>

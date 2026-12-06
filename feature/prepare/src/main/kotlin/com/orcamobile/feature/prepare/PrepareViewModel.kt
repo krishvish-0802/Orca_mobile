@@ -117,6 +117,7 @@ class PrepareViewModel @Inject constructor(
             open(modelPath)
             picker.choices.collect { applyPresets(it) }
         }
+        viewModelScope.launch { settings.darkBuildArea.collect { dark -> _state.update { it.copy(darkBuildArea = dark) } } }
         viewModelScope.launch {
             val options = settings.printStartOptions()
             updateHost { copy(startOptions = options) }
@@ -242,6 +243,7 @@ class PrepareViewModel @Inject constructor(
 
     fun onIntent(intent: PrepareIntent) {
         when (intent) {
+            is PrepareIntent.SetDarkBuildArea -> viewModelScope.launch { settings.saveDarkBuildArea(intent.dark) }
             PrepareIntent.Slice -> startSlice()
             PrepareIntent.SliceAll -> sliceAllPlates()
             is PrepareIntent.MoveWipeTower -> {

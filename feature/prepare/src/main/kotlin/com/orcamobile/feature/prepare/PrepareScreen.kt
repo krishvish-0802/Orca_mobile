@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +45,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -426,6 +428,12 @@ private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit
                     onIntent(PrepareIntent.SaveProjectAs)
                 },
             )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.prepare_dark_build_area)) },
+                trailingIcon = { Switch(checked = state.darkBuildArea, onCheckedChange = null) },
+                onClick = { onIntent(PrepareIntent.SetDarkBuildArea(!state.darkBuildArea)) },
+            )
         }
     }
 }
@@ -589,6 +597,7 @@ fun PrepareScreen(
                     handleMode = state.handleMode,
                     handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
                     footInset = footInset,
+                    darkScene = state.darkBuildArea && isSystemInDarkTheme(),
                     paint = state.paint,
                     paintPalette = state.paint?.let { paletteFor(it.kind, state.choices.slotColoursOrDefault()) }.orEmpty(),
                     // Parts in their filament's colour, as the desktop draws them, one filament or several.

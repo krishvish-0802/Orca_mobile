@@ -145,6 +145,8 @@ fun PlateViewport(
     handleTransform: InstanceTransform? = null,
     /** How much of the plate's foot something covers (an opened dock): the wheels sit above it. */
     footInset: Dp = 0.dp,
+    /** The build area by night: a dark backdrop and floor round the plate. */
+    darkScene: Boolean = false,
     /**
      * Painting the selected object with this brush: one finger paints, two turn
      * and zoom the camera, and nothing moves. [onPainted] follows each stroke
@@ -365,6 +367,7 @@ fun PlateViewport(
             factory = { surface },
             update = { view ->
                 view.setBed(outline, bed?.maxHeight?.toFloat() ?: 0f)
+                view.setDark(darkScene)
                 view.setFilamentColours(filamentArray)
                 view.setWipeTower(towerArray)
                 view.setProject(project?.let(entryPoint.projectRegistry()::handleOf) ?: 0L, projectRevision, frameKey)

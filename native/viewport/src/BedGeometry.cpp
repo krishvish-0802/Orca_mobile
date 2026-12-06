@@ -11,6 +11,7 @@ namespace {
 constexpr float kPlateZ = -0.05f;   // just under the model so faces on the bed don't flicker
 constexpr float kLineZ = 0.02f;
 constexpr float kFloorZ = -0.05f;   // level with the plate, which never covers it
+constexpr float kSheetThickness = 2.5f;   // the sheet's edge, mm: thick enough to read as a plate
 
 using Outline = std::vector<std::array<float, 2>>;
 
@@ -105,6 +106,35 @@ BedGeometry build_bed_geometry(const Bed& bed, float grid_step_mm, float floor_m
                     push_line(geometry.floor_lines, axis, c, lo[other], hi[other], kFloorZ);
                 }
             }
+        }
+    }
+
+    // The sheet's sides, facing out from its middle (beds are convex).
+    const float cx = (geometry.min_x + geometry.max_x) * 0.5f;
+    const float cy = (geometry.min_y + geometry.max_y) * 0.5f;
+    for (size_t i = 0; i < bed.outline.size(); ++i) {
+        const auto& a = bed.outline[i];
+        const auto& b = bed.outline[(i + 1) % bed.outline.size()];
+        float nx = b[1] - a[1];
+        float ny = -(b[0] - a[0]);
+        const float length = std::hypot(nx, ny);
+        if (length < 1e-4f)
+            continue;
+        nx /= length;
+        ny /= length;
+        if (nx * ((a[0] + b[0]) * 0.5f - cx) + ny * ((a[1] + b[1]) * 0.5f - cy) < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        const float top = kPlateZ;
+        const float bottom = kPlateZ - kSheetThickness;
+        const float corners[6][3] = {
+            {a[0], a[1], top}, {b[0], b[1], top}, {b[0], b[1], bottom},
+            {a[0], a[1], top}, {b[0], b[1], bottom}, {a[0], a[1], bottom},
+        };
+        for (const auto& c : corners) {
+            push(geometry.edge_positions, c[0], c[1], c[2]);
+            push(geometry.edge_normals, nx, ny, 0);
         }
     }
 

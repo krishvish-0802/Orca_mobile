@@ -136,6 +136,8 @@ public:
 
     // --- any thread ---
     void set_bed(Bed bed);
+    // The build area by night (a dark backdrop and floor) or by day.
+    void set_dark(bool dark);
     // Replaces the instances on the plate (and drops a selection that no longer exists).
     void set_parts(std::vector<Part> parts);
     // The next set_parts() frames the camera on them (another plate shown);

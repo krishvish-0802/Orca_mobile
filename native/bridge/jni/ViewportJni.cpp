@@ -64,6 +64,12 @@ void native_set_bed(JNIEnv* env, jclass, jlong handle, jfloatArray outline, jflo
     v->set_bed(std::move(bed));
 }
 
+void native_set_dark(JNIEnv*, jclass, jlong handle, jboolean dark)
+{
+    if (auto* v = viewport(handle))
+        v->set_dark(dark == JNI_TRUE);
+}
+
 using orca::viewport::Part;
 using orca::viewport::PartMesh;
 using orca::viewport::PartRef;
@@ -583,6 +589,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeSurfaceChanged", "(JII)V", reinterpret_cast<void*>(native_surface_changed)},
     {"nativeDraw", "(J)V", reinterpret_cast<void*>(native_draw)},
     {"nativeSetBed", "(J[FF)V", reinterpret_cast<void*>(native_set_bed)},
+    {"nativeSetDark", "(JZ)V", reinterpret_cast<void*>(native_set_dark)},
     {"nativeShowProject", "(JJ)V", reinterpret_cast<void*>(native_show_project)},
     {"nativeClearMesh", "(J)V", reinterpret_cast<void*>(native_clear_mesh)},
     {"nativePick", "(JFF)J", reinterpret_cast<void*>(native_pick)},

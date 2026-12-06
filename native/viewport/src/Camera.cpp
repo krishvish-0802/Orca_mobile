@@ -7,8 +7,7 @@ namespace orca::viewport {
 
 namespace {
 constexpr float kOrbitRadiansPerPixel = 0.008f;
-constexpr float kMinPitch = -0.15f;          // allow a peek just under the bed (first layer from below)
-constexpr float kMaxPitch = 1.5533430f;      // 89 degrees
+constexpr float kPi = 3.14159265f;
 constexpr float kMinDistance = 5.0f;
 constexpr float kMaxDistance = 5000.0f;
 } // namespace
@@ -25,6 +24,8 @@ Camera::Vec3 Camera::forward() const
     return -Vec3(std::cos(m_pitch) * std::cos(m_yaw), std::cos(m_pitch) * std::sin(m_yaw), std::sin(m_pitch));
 }
 
+Camera::Vec3 Camera::right() const { return Vec3(-std::sin(m_yaw), std::cos(m_yaw), 0.0f); }
+
 Camera::Vec3 Camera::eye() const { return m_target - forward() * m_distance; }
 
 float Camera::world_per_pixel() const
@@ -34,14 +35,22 @@ float Camera::world_per_pixel() const
 
 void Camera::orbit(float dx_px, float dy_px)
 {
-    m_yaw -= dx_px * kOrbitRadiansPerPixel;
-    m_pitch = std::clamp(m_pitch + dy_px * kOrbitRadiansPerPixel, kMinPitch, kMaxPitch);
+    // Upside down (past the top or the bottom) a sideways drag turns the other way,
+    // so the scene still follows the finger.
+    const float sideways = std::cos(m_pitch) < 0.0f ? -1.0f : 1.0f;
+    m_yaw -= dx_px * kOrbitRadiansPerPixel * sideways;
+    m_pitch += dy_px * kOrbitRadiansPerPixel;
+    // No limits: kept within one turn only so the numbers stay small.
+    if (m_pitch > kPi)
+        m_pitch -= 2.0f * kPi;
+    if (m_pitch < -kPi)
+        m_pitch += 2.0f * kPi;
 }
 
 void Camera::pan(float dx_px, float dy_px)
 {
     const Vec3 f = forward();
-    const Vec3 right = f.cross(Vec3::UnitZ()).normalized();
+    const Vec3 right = this->right();
     const Vec3 up = right.cross(f);
     const float wpp = world_per_pixel();
     // The scene follows the fingers: the target moves the opposite way.
@@ -53,7 +62,7 @@ void Camera::zoom(float factor, float focus_x_px, float focus_y_px)
     if (!(factor > 0))
         return;
     const Vec3 f = forward();
-    const Vec3 right = f.cross(Vec3::UnitZ()).normalized();
+    const Vec3 right = this->right();
     const Vec3 up = right.cross(f);
     const float wpp = world_per_pixel();
     const Vec3 focus_offset =
@@ -76,7 +85,7 @@ void Camera::frame(const Vec3& center, float radius)
 void Camera::ray(float x_px, float y_px, Vec3& origin, Vec3& direction) const
 {
     const Vec3 f = forward();
-    const Vec3 right = f.cross(Vec3::UnitZ()).normalized();
+    const Vec3 right = this->right();
     const Vec3 up = right.cross(f);
     // On the plane through the target, a pixel spans world_per_pixel().
     const float wpp = world_per_pixel();
@@ -89,7 +98,7 @@ Camera::Mat4 Camera::view() const
 {
     const Vec3 e = eye();
     const Vec3 f = forward().normalized();
-    const Vec3 s = f.cross(Vec3::UnitZ()).normalized();
+    const Vec3 s = right();
     const Vec3 u = s.cross(f);
     Mat4 m = Mat4::Identity();
     m.block<1, 3>(0, 0) = s.transpose();
