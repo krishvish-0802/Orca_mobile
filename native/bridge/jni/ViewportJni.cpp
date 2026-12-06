@@ -517,6 +517,23 @@ jboolean native_emboss_rotate(JNIEnv*, jclass, jlong handle, jlong project_handl
     return JNI_TRUE;
 }
 
+// Stretches the text in its plane by `factor` (its size shown live); whether it did.
+jboolean native_emboss_stretch(JNIEnv*, jclass, jlong handle, jlong project_handle, jint object, jint instance, jint volume,
+                               jfloat factor)
+{
+    auto* v = viewport(handle);
+    auto* project = from_handle<orca::engine::Project>(project_handle);
+    if (v == nullptr || project == nullptr)
+        return JNI_FALSE;
+    try {
+        orca::engine::emboss_stretch(*project, std::size_t(object), std::size_t(volume), factor);
+    } catch (const std::exception&) {
+        return JNI_FALSE;
+    }
+    show_volume_change(*v, *project, {object, instance}, volume);
+    return JNI_TRUE;
+}
+
 // The prime tower on the plate: `tower` is x, y, width, depth, height, brim,
 // rotation (degrees), overlaps (0/1); empty hides it. A grey block on its brim's
 // outline, red when it meets an object.
@@ -620,6 +637,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeEmbossHits", "(JIIIFF)Z", reinterpret_cast<void*>(native_emboss_hits)},
     {"nativeEmbossDrag", "(JJIIIFF)Z", reinterpret_cast<void*>(native_emboss_drag)},
     {"nativeEmbossRotate", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_rotate)},
+    {"nativeEmbossStretch", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_stretch)},
     {"nativeBedPoint", "(JFF)[F", reinterpret_cast<void*>(native_bed_point)},
 };
 

@@ -600,6 +600,9 @@ fun PrepareScreen(
                     handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
                     footInset = footInset,
                     darkScene = state.darkBuildArea && isSystemInDarkTheme(),
+                    textSizeMm = tools.emboss.let { emboss ->
+                        if (emboss.mode == EmbossMode.TEXT) emboss.letterHeightMm else emboss.svgWidthMm.takeIf { it > 0 } ?: emboss.size?.first
+                    },
                     paint = state.paint,
                     paintPalette = state.paint?.let { paletteFor(it.kind, state.choices.slotColoursOrDefault()) }.orEmpty(),
                     // Parts in their filament's colour, as the desktop draws them, one filament or several.

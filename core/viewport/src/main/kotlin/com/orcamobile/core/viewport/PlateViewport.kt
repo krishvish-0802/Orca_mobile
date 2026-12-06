@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -150,6 +151,8 @@ fun PlateViewport(
     footInset: Dp = 0.dp,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
+    /** The text being placed: its letters' height (or picture's width), mm, read beside the size wheel's percent. */
+    textSizeMm: Double? = null,
     /**
      * Painting the selected object with this brush: one finger paints, two turn
      * and zoom the camera, and nothing moves. [onPainted] follows each stroke
@@ -612,11 +615,25 @@ fun PlateViewport(
                 // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
                 key(sizing) {
                     if (sizing) {
+                        // Shown live by stretching the text; the new size is handed on (and the
+                        // text made anew at it) once the wheel stops.
+                        val startMm = remember { textSizeMm }
+                        var shown by remember { mutableDoubleStateOf(100.0) }
+                        var committed by remember { mutableDoubleStateOf(100.0) }
                         ValueWheel(
                             base = 100.0,
-                            onChange = { from, to -> if (from > 0) onTextResize(to / from) },
-                            onSettled = {},
+                            onChange = { from, to ->
+                                shown = to
+                                if (from > 0) currentText?.let { surface.embossStretch(it, (to / from).toFloat()) }
+                            },
+                            onSettled = {
+                                if (shown != committed && committed > 0) {
+                                    onTextResize(shown / committed)
+                                    committed = shown
+                                }
+                            },
                             format = { "${it.roundToInt()} %" },
+                            detail = { percent -> startMm?.let { millimetres(it * percent / 100) } },
                             labelEvery = 25,
                             range = 5.0..2000.0,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -944,3 +961,6 @@ private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifi
         }
     }
 }
+
+/** A length in mm, to a tenth. */
+internal fun millimetres(mm: Double): String = String.format(java.util.Locale.ROOT, "%.1f mm", mm)

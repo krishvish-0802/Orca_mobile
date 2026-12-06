@@ -9,8 +9,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +67,8 @@ fun ValueWheel(
     onSettled: () -> Unit,
     format: (Double) -> String,
     modifier: Modifier = Modifier,
+    /** A second reading beside the value, smaller (what a percentage comes to in mm, say), or none. */
+    detail: (Double) -> String? = { null },
     accent: Color = MaterialTheme.colorScheme.primary,
     step: Double = 1.0,
     majorEvery: Int = 5,
@@ -108,11 +112,21 @@ fun ValueWheel(
 
     var spin by remember { mutableStateOf<Job?>(null) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            format(base + turned),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = accent,
-        )
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                format(base + turned),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = accent,
+            )
+            detail(base + turned)?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+        }
         Canvas(
             Modifier
                 .fillMaxWidth()

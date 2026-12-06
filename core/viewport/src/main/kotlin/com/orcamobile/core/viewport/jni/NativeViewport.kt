@@ -147,6 +147,10 @@ internal object NativeViewport {
         handle: Long, project: Long, objectIndex: Int, instanceIndex: Int, volume: Int, radians: Float,
     ): Boolean
 
+    @JvmStatic external fun nativeEmbossStretch(
+        handle: Long, project: Long, objectIndex: Int, instanceIndex: Int, volume: Int, factor: Float,
+    ): Boolean
+
     /** Where a screen point meets the bed, {x, y} mm, or null. */
     @JvmStatic external fun nativeBedPoint(handle: Long, x: Float, y: Float): FloatArray?
 

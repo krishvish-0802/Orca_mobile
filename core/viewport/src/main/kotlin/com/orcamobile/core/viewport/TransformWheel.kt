@@ -99,6 +99,17 @@ internal fun TransformWheel(
                     },
                     onSettled = onEdited,
                     format = { if (rotating) "${trimmed(it)}°" else "${trimmed(it)} %" },
+                    // Sizing, what the percent comes to: the length along the axis, or all three.
+                    detail = { percent ->
+                        val size = transform?.size
+                        if (rotating || size == null || base <= 0) {
+                            null
+                        } else if (axis < 0) {
+                            Axis.entries.joinToString(" × ") { String.format(Locale.ROOT, "%.1f", size[it] * percent / base) } + " mm"
+                        } else {
+                            millimetres(size[Axis.entries[axis]] * percent / base)
+                        }
+                    },
                     accent = accent,
                     labelEvery = if (rotating) 15 else 25,
                     range = if (rotating) -1e9..1e9 else MIN_SCALE_PERCENT..MAX_SCALE_PERCENT,

@@ -276,6 +276,11 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         NativeViewport.nativeEmbossRotate(h, project, target.instance.objectIndex, target.instance.instanceIndex, target.volume, radians)
     }
 
+    /** Stretches the text [target] in its plane by [factor] (its new size shown live); whether it did. */
+    fun embossStretch(target: EmbossTarget, factor: Float): Boolean = textEdit { h, project ->
+        NativeViewport.nativeEmbossStretch(h, project, target.instance.objectIndex, target.instance.instanceIndex, target.volume, factor)
+    }
+
     /** Where screen point (x, y) meets the bed, mm. */
     fun bedPoint(x: Float, y: Float): Offset? {
         val h = handle
