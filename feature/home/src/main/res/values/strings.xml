@@ -46,4 +46,5 @@
     <string name="home_settings_short">Settings</string>
     <string name="home_calibrate">Calibrate</string>
     <string name="home_setup">Setup</string>
+    <string name="home_empty_plate_hint_wide">Tap the plate to start building</string>
 </resources>

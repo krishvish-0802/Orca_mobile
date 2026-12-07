@@ -42,6 +42,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     private var handle = 0L
     @Volatile
     private var dark = false
+    private var focus = FloatArray(4)
 
     private var bed: FloatArray? = null
     private var bedHeight = 0f
@@ -88,6 +89,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             handle = NativeViewport.nativeCreate()
             bed?.let { NativeViewport.nativeSetBed(handle, it, bedHeight) }
             NativeViewport.nativeSetDark(handle, dark)
+            NativeViewport.nativeSetFocus(handle, focus[0], focus[1], focus[2], focus[3])
             NativeViewport.nativeSetFilamentColours(handle, filamentColours)
             NativeViewport.nativeShowWipeTower(handle, wipeTower)
             if (projectHandle != 0L) showProjectOnGlThread(projectHandle)
@@ -199,6 +201,20 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         if (h == 0L || anchor.size < 3) return null
         return NativeViewport.nativeVerticalDrag(h, anchor[0].toFloat(), anchor[1].toFloat(), anchor[2].toFloat(), x0, y0, x1, y1)
             .takeIf { it.isFinite() }
+    }
+
+    /**
+     * The part of the view not covered by menus (px, in the view; null: all of
+     * it): the scene centres in it and is framed to it.
+     */
+    fun setFocus(left: Float, top: Float, right: Float, bottom: Float) {
+        val next = floatArrayOf(left, top, right, bottom)
+        if (next.contentEquals(focus)) return
+        focus = next
+        if (handle != 0L) {
+            NativeViewport.nativeSetFocus(handle, left, top, right, bottom)
+            requestRender()
+        }
     }
 
     /** The build area by night (dark backdrop and floor) or by day. */

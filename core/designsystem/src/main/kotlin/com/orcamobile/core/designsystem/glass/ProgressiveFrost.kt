@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.dp
  * (a picture of what's behind, for a view Compose can't blur itself, a GL
  * plate), clear up to [clearUntil] px from this box's top (or left, [across])
  * and fully frosted [feather] further on: the picture blurred and tinted, the
- * blur and the tint both rising across the feather.
+ * blur and the tint both rising across the feather. [reverse]: the other way
+ * round, frosted at the top (or left), clear from [clearUntil] on.
  */
 @Composable
 fun ProgressiveFrost(
@@ -36,6 +37,7 @@ fun ProgressiveFrost(
     modifier: Modifier = Modifier,
     feather: Dp = 120.dp,
     across: Boolean = false,
+    reverse: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val tint = colors.surface.copy(alpha = if (colors.isDark) 0.5f else 0.55f)
@@ -47,9 +49,15 @@ fun ProgressiveFrost(
                 drawContent()
                 val length = if (across) size.width else size.height
                 if (length <= 0f) return@drawWithContent
-                val start = (clearUntil / length).coerceIn(0f, 1f)
-                val end = ((clearUntil + feather.toPx()) / length).coerceIn(start, 1f)
-                val stops = arrayOf(0f to Color.Transparent, start to Color.Transparent, end to Color.Black, 1f to Color.Black)
+                val stops = if (reverse) {
+                    val end = (clearUntil / length).coerceIn(0f, 1f)
+                    val start = ((clearUntil - feather.toPx()) / length).coerceIn(0f, end)
+                    arrayOf(0f to Color.Black, start to Color.Black, end to Color.Transparent, 1f to Color.Transparent)
+                } else {
+                    val start = (clearUntil / length).coerceIn(0f, 1f)
+                    val end = ((clearUntil + feather.toPx()) / length).coerceIn(start, 1f)
+                    arrayOf(0f to Color.Transparent, start to Color.Transparent, end to Color.Black, 1f to Color.Black)
+                }
                 val mask = if (across) Brush.horizontalGradient(*stops) else Brush.verticalGradient(*stops)
                 drawRect(mask, blendMode = BlendMode.DstIn)
             },

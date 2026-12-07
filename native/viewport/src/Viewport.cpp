@@ -4,6 +4,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <memory>
 #include <limits>
@@ -204,6 +205,8 @@ struct Viewport::Impl {
     std::shared_ptr<const Overlay> scene_overlay;
     std::optional<CutView> cut_view;
     bool dark = false;
+    // The part of the view not covered by menus: left, top, right, bottom px.
+    float focus[4] = {0, 0, 0, 0};
 
     // Toolpaths: the shown data (kept for context loss) and whether it needs uploading.
     std::shared_ptr<const libvgcode::GCodeInputData> toolpaths;
@@ -714,6 +717,17 @@ void Viewport::set_dark(bool dark)
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);
     m_impl->dark = dark;
+}
+
+void Viewport::set_focus(float left, float top, float right, float bottom)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    const float focus[4] = {left, top, right, bottom};
+    if (std::equal(std::begin(focus), std::end(focus), std::begin(m_impl->focus)))
+        return;
+    std::copy(std::begin(focus), std::end(focus), std::begin(m_impl->focus));
+    m_impl->camera.set_focus(left, top, right, bottom);
+    m_impl->framed = false;
 }
 
 void Viewport::set_paint_overlay(int object, int volume, std::shared_ptr<const PaintOverlayMesh> overlay)

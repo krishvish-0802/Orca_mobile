@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +42,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
@@ -63,6 +66,8 @@ internal fun Dock(
     modifier: Modifier = Modifier,
     /** Standing at the plate's side (landscape): always open, its content scrolling between the line and the bar. */
     side: Boolean = false,
+    /** At the foot, opened: its height at most (the plate keeps the rest); its content scrolls past it. */
+    maxHeight: Dp = Dp.Infinity,
     bar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -150,7 +155,15 @@ internal fun Dock(
             enter = expandVertically(OrcaMotion.bouncy(), expandFrom = Alignment.Bottom) + fadeIn(OrcaMotion.smooth()),
             exit = shrinkVertically(OrcaMotion.smooth(), shrinkTowards = Alignment.Bottom) + fadeOut(OrcaMotion.smooth()),
         ) {
-            Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            val room = with(LocalDensity.current) { maxHeight - (grip + slice + 2 * padding).toDp() - 10.dp }
+            Column(
+                Modifier
+                    .then(if (room.isFinite) Modifier.heightIn(max = room.coerceAtLeast(0.dp)) else Modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
         }
         Box(
             Modifier.onSizeChanged {
@@ -161,7 +174,7 @@ internal fun Dock(
     }
 }
 
-/** The dock standing at the plate's right: what prints, then its content (scrolling), the slice bar at its foot. */
+/** The dock standing at the plate's left: what prints, then its content (scrolling), the slice bar at its foot. */
 @Composable
 private fun SideDock(summary: String, modifier: Modifier, bar: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(

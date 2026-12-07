@@ -20,6 +20,9 @@ internal object NativeViewport {
 
     @JvmStatic external fun nativeSetDark(handle: Long, dark: Boolean)
 
+    /** The part of the view not covered by menus, px (all zero: the whole view): the scene centres in it. */
+    @JvmStatic external fun nativeSetFocus(handle: Long, left: Float, top: Float, right: Float, bottom: Float)
+
     @JvmStatic external fun nativeShowProject(handle: Long, projectHandle: Long)
 
     @JvmStatic external fun nativeClearMesh(handle: Long)

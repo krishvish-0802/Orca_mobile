@@ -138,6 +138,9 @@ public:
     void set_bed(Bed bed);
     // The build area by night (a dark backdrop and floor) or by day.
     void set_dark(bool dark);
+    // The part of the view not covered by menus (pixels; empty: all of it): the
+    // scene centres in it and is framed to it. A new one frames the scene again.
+    void set_focus(float left, float top, float right, float bottom);
     // Replaces the instances on the plate (and drops a selection that no longer exists).
     void set_parts(std::vector<Part> parts);
     // The next set_parts() frames the camera on them (another plate shown);

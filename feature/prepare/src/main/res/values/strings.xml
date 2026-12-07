@@ -565,6 +565,5 @@
     <string name="prepare_add_title">Add to the plate</string>
     <string name="prepare_add_from_phone">A model from your phone</string>
     <string name="prepare_add_shape">Or a shape</string>
-    <string name="prepare_empty_title">An empty plate</string>
     <string name="prepare_empty_body">Add a model from your phone (STL, 3MF, OBJ, STEP), or start from a shape.</string>
 </resources>

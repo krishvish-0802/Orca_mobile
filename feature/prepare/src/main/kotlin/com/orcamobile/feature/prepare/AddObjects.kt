@@ -77,7 +77,6 @@ internal fun EmptyPlateCard(onIntent: (PrepareIntent) -> Unit, modifier: Modifie
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(stringResource(R.string.prepare_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
                 stringResource(R.string.prepare_empty_body),
                 style = MaterialTheme.typography.bodyMedium,

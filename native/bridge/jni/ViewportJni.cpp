@@ -70,6 +70,12 @@ void native_set_dark(JNIEnv*, jclass, jlong handle, jboolean dark)
         v->set_dark(dark == JNI_TRUE);
 }
 
+void native_set_focus(JNIEnv*, jclass, jlong handle, jfloat left, jfloat top, jfloat right, jfloat bottom)
+{
+    if (auto* v = viewport(handle))
+        v->set_focus(left, top, right, bottom);
+}
+
 using orca::viewport::Part;
 using orca::viewport::PartMesh;
 using orca::viewport::PartRef;
@@ -607,6 +613,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeDraw", "(J)V", reinterpret_cast<void*>(native_draw)},
     {"nativeSetBed", "(J[FF)V", reinterpret_cast<void*>(native_set_bed)},
     {"nativeSetDark", "(JZ)V", reinterpret_cast<void*>(native_set_dark)},
+    {"nativeSetFocus", "(JFFFF)V", reinterpret_cast<void*>(native_set_focus)},
     {"nativeShowProject", "(JJ)V", reinterpret_cast<void*>(native_show_project)},
     {"nativeClearMesh", "(J)V", reinterpret_cast<void*>(native_clear_mesh)},
     {"nativePick", "(JFF)J", reinterpret_cast<void*>(native_pick)},

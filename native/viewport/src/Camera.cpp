@@ -18,6 +18,26 @@ void Camera::set_viewport(int width_px, int height_px)
     m_height = std::max(height_px, 1);
 }
 
+void Camera::set_focus(float left, float top, float right, float bottom)
+{
+    m_focus[0] = left;
+    m_focus[1] = top;
+    m_focus[2] = right;
+    m_focus[3] = bottom;
+}
+
+namespace {
+bool has_focus(const float (&f)[4]) { return f[2] - f[0] >= 1.0f && f[3] - f[1] >= 1.0f; }
+} // namespace
+
+float Camera::center_x() const { return has_focus(m_focus) ? (m_focus[0] + m_focus[2]) * 0.5f : m_width * 0.5f; }
+
+float Camera::center_y() const { return has_focus(m_focus) ? (m_focus[1] + m_focus[3]) * 0.5f : m_height * 0.5f; }
+
+float Camera::focus_width() const { return has_focus(m_focus) ? m_focus[2] - m_focus[0] : static_cast<float>(m_width); }
+
+float Camera::focus_height() const { return has_focus(m_focus) ? m_focus[3] - m_focus[1] : static_cast<float>(m_height); }
+
 Camera::Vec3 Camera::forward() const
 {
     // From the eye towards the target.
@@ -66,7 +86,7 @@ void Camera::zoom(float factor, float focus_x_px, float focus_y_px)
     const Vec3 up = right.cross(f);
     const float wpp = world_per_pixel();
     const Vec3 focus_offset =
-        right * (focus_x_px - m_width * 0.5f) * wpp - up * (focus_y_px - m_height * 0.5f) * wpp;
+        right * (focus_x_px - center_x()) * wpp - up * (focus_y_px - center_y()) * wpp;
 
     const float new_distance = std::clamp(m_distance / factor, kMinDistance, kMaxDistance);
     const float applied = m_distance / new_distance;
@@ -78,7 +98,8 @@ void Camera::zoom(float factor, float focus_x_px, float focus_y_px)
 void Camera::frame(const Vec3& center, float radius)
 {
     m_target = center;
-    const float half_fov = std::min(m_fov_y, m_fov_y * m_width / m_height) * 0.5f;
+    // The angle the focus spans, its narrower way.
+    const float half_fov = std::atan(std::tan(m_fov_y * 0.5f) * std::min(focus_width(), focus_height()) / m_height);
     m_distance = std::clamp(std::max(radius, 1.0f) / std::sin(half_fov) * 1.1f, kMinDistance, kMaxDistance);
 }
 
@@ -89,7 +110,7 @@ void Camera::ray(float x_px, float y_px, Vec3& origin, Vec3& direction) const
     const Vec3 up = right.cross(f);
     // On the plane through the target, a pixel spans world_per_pixel().
     const float wpp = world_per_pixel();
-    const Vec3 on_plane = m_target + right * (x_px - m_width * 0.5f) * wpp - up * (y_px - m_height * 0.5f) * wpp;
+    const Vec3 on_plane = m_target + right * (x_px - center_x()) * wpp - up * (y_px - center_y()) * wpp;
     origin = eye();
     direction = (on_plane - origin).normalized();
 }
@@ -122,6 +143,9 @@ Camera::Mat4 Camera::projection() const
     p(2, 2) = (far_plane + near_plane) / (near_plane - far_plane);
     p(2, 3) = 2.0f * far_plane * near_plane / (near_plane - far_plane);
     p(3, 2) = -1.0f;
+    // The lens shifted so the target lands on the focus' centre (y up in clip space).
+    p(0, 2) = -(center_x() - m_width * 0.5f) / (m_width * 0.5f);
+    p(1, 2) = (center_y() - m_height * 0.5f) / (m_height * 0.5f);
     return p;
 }
 

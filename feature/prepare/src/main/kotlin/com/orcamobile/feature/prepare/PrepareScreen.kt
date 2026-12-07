@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -86,6 +86,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -112,6 +113,7 @@ import com.orcamobile.core.designsystem.glass.bleed
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.layout.PlateSplit
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.FilamentMatching
@@ -585,9 +587,19 @@ fun PrepareScreen(
         // The plate gets the screen; the dock floats over its bottom, folded to a slim bar
         // (presets at a glance and the slice button) until pulled up or tapped open.
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-        val panelMax = maxHeight * PANEL_SHARE
-        // Landscape: the dock stands at the right, the plate fills the rest beside it.
-        val wide = maxWidth > maxHeight && maxWidth >= 600.dp
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        // The screen, shared as everywhere (PlateSplit): upright, the plate centres in the upper
+        // half and the dock opens no higher than the middle; on its side, the dock stands at the
+        // left (its share), the plate centres in the rest at the right.
+        val wide = PlateSplit.wide(maxWidth, maxHeight)
+        val topPad = padding.calculateTopPadding()
+        val bottomPad = padding.calculateBottomPadding()
+        val startPad = padding.calculateStartPadding(layoutDirection)
+        val screenWidth = startPad + maxWidth + padding.calculateEndPadding(layoutDirection)
+        val screenHeight = topPad + maxHeight + bottomPad
+        val sideWidth = screenWidth * (1f - PlateSplit.WIDE) - startPad
+        val dockMax = screenHeight * (1f - PlateSplit.UPRIGHT) - bottomPad
         val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
         // A tool or the preview needs its panel: the dock opens for it.
         val needsPanel = preview != null || state.meshTool != null || state.paint != null
@@ -599,21 +611,28 @@ fun PrepareScreen(
         val footInset = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
         // The plate reaches under the top bar and under the dock: no edge cuts it off; the
         // dock stands on frost that comes on gradually above it.
-        val topBleed = padding.calculateTopPadding()
-        val sideBleed = if (wide) SIDE_DOCK_WIDTH else 0.dp
+        val topBleed = topPad
+        val sideBleed = if (wide) sideWidth else 0.dp
         val footBleed = if (wide) 0.dp else peekDp
-        val bleedArea = Modifier.fillMaxSize().bleed(top = topBleed, bottom = footBleed, end = sideBleed)
+        val bleedArea = Modifier.fillMaxSize().bleed(top = topBleed, bottom = footBleed, start = sideBleed)
+        // The plate's part no menu covers, in the view (which starts at the screen's top, past the
+        // start padding): under the top bar, down to the middle (upright) or right of the dock.
+        val focus = with(density) {
+            val left = if (wide) (screenWidth * (1f - PlateSplit.WIDE)).toPx() else 0f
+            val bottom = if (wide) (screenHeight - bottomPad).toPx() else (screenHeight * PlateSplit.UPRIGHT).toPx()
+            Rect(left, topPad.toPx(), screenWidth.toPx(), bottom).translate(-startPad.toPx(), 0f)
+        }
         val dark = state.darkBuildArea && isSystemInDarkTheme()
         var plateOrigin by remember { mutableStateOf(Offset.Zero) }
         var dockEdge by remember { mutableFloatStateOf(Float.NaN) }
         var cardEdge by remember { mutableFloatStateOf(Float.NaN) }
         val empty = state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null
-        LaunchedEffect(state.plateRevision, state.bed, state.selection, preview?.layers, preview?.summary?.id, dark, wide, state.project?.objects?.size) {
+        LaunchedEffect(state.plateRevision, state.bed, state.selection, preview?.layers, preview?.summary?.id, dark, wide, focus, state.project?.objects?.size) {
             delay(FROST_SETTLE_MILLIS)
             frostRequest++
         }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(bottom = footBleed, end = sideBleed).onGloballyPositioned { plateOrigin = it.positionInRoot() }) {
+            Box(Modifier.fillMaxSize().padding(bottom = footBleed, start = sideBleed).onGloballyPositioned { plateOrigin = it.positionInRoot() }) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -637,7 +656,8 @@ fun PrepareScreen(
                     handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
                     // The plate's own wheels sit above the whole dock (it reaches under it).
                     footInset = footInset + footBleed,
-                    endInset = sideBleed,
+                    startInset = sideBleed,
+                    focus = focus,
                     darkScene = dark,
                     onViewSettled = { frostRequest++ },
                     textSizeMm = tools.emboss.let { emboss ->
@@ -705,21 +725,23 @@ fun PrepareScreen(
                     Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = bleedArea)
                 }
                 // Frost from just above the dock (or the empty plate's choices) down: no line between.
-                val density = LocalDensity.current
-                val edge = listOf(dockEdge, if (empty) cardEdge else Float.NaN).filter { !it.isNaN() }.minOrNull()
+                val edge = listOf(dockEdge, if (empty && !wide) cardEdge else Float.NaN).filter { !it.isNaN() }.minOrNull()
                 if (edge != null) {
                     val feather = if (wide) 96.dp else 140.dp
-                    val local = if (wide) edge - plateOrigin.x else edge - (plateOrigin.y - with(density) { topBleed.toPx() })
+                    val lead = with(density) { (feather - 12.dp).toPx() }
+                    // The view starts at the screen's top and past the start padding.
                     ProgressiveFrost(
                         still = frost,
-                        clearUntil = local - with(density) { (feather - 12.dp).toPx() },
+                        clearUntil = if (wide) edge - with(density) { startPad.toPx() } + lead else edge - lead,
                         feather = feather,
                         across = wide,
+                        reverse = wide,
                         modifier = bleedArea,
                     )
                 }
-                // An empty plate asks for something to print, in its lower half; the upper shows the plate.
-                if (empty) {
+                // An empty plate asks for something to print, in its lower half; the upper shows the plate
+                // (on its side, the dock at the left holds the choices).
+                if (empty && !wide) {
                     EmptyPlateCard(
                         onIntent,
                         Modifier
@@ -813,9 +835,10 @@ fun PrepareScreen(
                 summary = dockSummary(state),
                 onFolded = { peek = it },
                 side = wide,
+                maxHeight = dockMax,
                 modifier = if (wide) {
-                    Modifier.align(Alignment.CenterEnd).width(SIDE_DOCK_WIDTH).fillMaxHeight()
-                        .onGloballyPositioned { dockEdge = it.boundsInRoot().left }
+                    Modifier.align(Alignment.CenterStart).width(sideWidth).fillMaxHeight()
+                        .onGloballyPositioned { dockEdge = it.boundsInRoot().right }
                 } else {
                     Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height }
                         .onGloballyPositioned { dockEdge = it.boundsInRoot().top }
@@ -823,13 +846,13 @@ fun PrepareScreen(
                 bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (empty && wide) EmptyPlateCard(onIntent, Modifier.align(Alignment.CenterHorizontally))
                 if (state.project != null) PlateStrip(state, onIntent, Modifier.fillMaxWidth())
                 PresetBar(state, onIntent)
-                // The selected object's or the tool's panel, up to a share of the screen; it
-                // only scrolls on a screen too short for it.
+                // The selected object's or the tool's panel; the dock scrolls past its most (half
+                // the screen at the foot) only on a screen too short for it.
                 Column(
-                    // At the side (landscape) the dock scrolls as a whole; at the foot, this panel.
-                    if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().heightIn(max = panelMax).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                 if (preview == null && state.meshTool == MeshTool.CUT) {
@@ -901,11 +924,6 @@ fun PrepareScreen(
 /** How long after a change the plate is pictured for its frost (it has drawn by then). */
 private const val FROST_SETTLE_MILLIS = 150L
 
-/** The dock's width standing at the right of the plate (landscape). */
-private val SIDE_DOCK_WIDTH = 380.dp
-
-/** At most this share of the screen goes to the object's or tool's panel; the plate keeps the rest. */
-private const val PANEL_SHARE = 0.45f
 
 /**
  * Slicing in one line: what there is to know (tap it for the details) and the

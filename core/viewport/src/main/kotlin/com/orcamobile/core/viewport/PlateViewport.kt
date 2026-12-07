@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -151,6 +152,13 @@ fun PlateViewport(
     footInset: Dp = 0.dp,
     /** How much of the plate's right side something covers (a dock standing there): the wheels keep left of it. */
     endInset: Dp = 0.dp,
+    /** How much of the plate's left side something covers (menus standing there): the wheels keep right of it. */
+    startInset: Dp = 0.dp,
+    /**
+     * The part of the view no menu covers, px in this view (null: all of it): the
+     * plate centres in it and is framed to it. A new one frames it again.
+     */
+    focus: Rect? = null,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
     /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
@@ -379,6 +387,7 @@ fun PlateViewport(
             update = { view ->
                 view.setBed(outline, bed?.maxHeight?.toFloat() ?: 0f)
                 view.setDark(darkScene)
+                view.setFocus(focus?.left ?: 0f, focus?.top ?: 0f, focus?.right ?: 0f, focus?.bottom ?: 0f)
                 view.setFilamentColours(filamentArray)
                 view.setWipeTower(towerArray)
                 view.setProject(project?.let(entryPoint.projectRegistry()::handleOf) ?: 0L, projectRevision, frameKey)
@@ -616,7 +625,7 @@ fun PlateViewport(
                 blur = false,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
+                    .padding(start = 12.dp + startInset, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
             ) {
@@ -681,7 +690,7 @@ fun PlateViewport(
                     axisColours = AXIS_COLORS,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = 12.dp, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
+                        .padding(start = 12.dp + startInset, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
                         .widthIn(max = 480.dp)
                         .fillMaxWidth(),
                 )
