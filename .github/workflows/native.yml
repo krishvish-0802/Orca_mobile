@@ -178,7 +178,7 @@ jobs:
 
       - name: Build APK with the native engine
         run: >
-          ci/run_step.sh engine-apk ./gradlew --stacktrace :app:assembleDebug :core:engine:assembleDebugAndroidTest
+          ci/run_step.sh engine-apk ./gradlew --stacktrace :app:assembleRelease :core:engine:assembleDebugAndroidTest
           -Porca.native=true -Porca.depsPrefix="${DEPS_PREFIX}" -Porca.abis="${ORCA_ABI}"
           -Porca.ndkVersion="${NDK_REVISION}" -Porca.prebuiltEngineDir="${RUNNER_TEMP}/engine-libs"
           -Porca.versionCode="${{ github.run_number }}"
@@ -193,8 +193,8 @@ jobs:
       - name: Upload APK with engine
         uses: actions/upload-artifact@v4
         with:
-          name: orca-mobile-debug-${{ env.ORCA_ABI }}
-          path: app/build/outputs/apk/debug/*.apk
+          name: orca-mobile-${{ env.ORCA_ABI }}
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Upload engine device tests
         uses: actions/upload-artifact@v4
@@ -229,7 +229,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: orca-mobile-debug-x86_64
+          name: orca-mobile-x86_64
           path: smoke
 
       - uses: actions/download-artifact@v4
@@ -277,7 +277,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: orca-mobile-debug-*
+          pattern: orca-mobile-*
           path: apks
 
       - name: Update the latest-build release
@@ -289,7 +289,7 @@ jobs:
           set -euo pipefail
           mkdir -p out
           for abi in arm64-v8a x86_64; do
-            cp "$(ls apks/orca-mobile-debug-${abi}/*.apk | head -n 1)" "out/orca-mobile-${abi}.apk"
+            cp "$(ls apks/orca-mobile-${abi}/*.apk | head -n 1)" "out/orca-mobile-${abi}.apk"
           done
           ls -l out
           git tag -f "${TAG}" "${GITHUB_SHA}"

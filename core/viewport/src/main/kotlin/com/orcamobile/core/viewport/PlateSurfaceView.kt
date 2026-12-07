@@ -3,9 +3,10 @@ package com.orcamobile.core.viewport
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import androidx.compose.ui.geometry.Offset
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.TexturePreviews
@@ -14,8 +15,6 @@ import com.orcamobile.core.model.InstanceRef
 import com.orcamobile.core.model.PaintBrush
 import com.orcamobile.core.model.PaintKind
 import com.orcamobile.core.viewport.jni.NativeViewport
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -57,21 +56,29 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
 
     /** Wants the next frame as a picture; read and cleared on the GL thread. */
     @Volatile
-    private var snapshotWanted: ((Bitmap) -> Unit)? = null
+    private var snapshotWanted: (() -> Unit)? = null
     private var surfaceWidth = 0
     private var surfaceHeight = 0
 
     /**
      * Draws a frame and hands it to [onReady] on the main thread, [scale] times
      * the surface's size: for a still to show (blurred) where a GL surface can't
-     * be blurred.
+     * be blurred. Copied by the system's compositor, scaled on the way
+     * (PixelCopy): the GL thread never stops to read the frame back, so the
+     * plate keeps its frame rate.
      */
     fun snapshot(scale: Float, onReady: (Bitmap) -> Unit) {
-        snapshotWanted = { full ->
-            val w = (full.width * scale).toInt().coerceAtLeast(1)
-            val h = (full.height * scale).toInt().coerceAtLeast(1)
-            val small = if (scale == 1f) full else Bitmap.createScaledBitmap(full, w, h, true).also { full.recycle() }
-            post { onReady(small) }
+        snapshotWanted = {
+            // Once the frame is on screen (it's swapped after onDrawFrame): a frame later.
+            post {
+                postOnAnimation {
+                    val w = (surfaceWidth * scale).toInt()
+                    val h = (surfaceHeight * scale).toInt()
+                    if (w <= 0 || h <= 0 || !holder.surface.isValid) return@postOnAnimation
+                    val still = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    PixelCopy.request(this, still, { result -> if (result == PixelCopy.SUCCESS) onReady(still) }, Handler(Looper.getMainLooper()))
+                }
+            }
         }
         requestRender()
     }
@@ -623,26 +630,12 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
 
         override fun onDrawFrame(gl: GL10?) {
             handle.takeIf { it != 0L }?.let(NativeViewport::nativeDraw)
-            snapshotWanted?.let { deliver ->
+            snapshotWanted?.let { copy ->
                 snapshotWanted = null
-                readFrame()?.let(deliver)
+                copy()
             }
         }
-
-        /** The frame just drawn, the right way up. */
-        private fun readFrame(): Bitmap? {
-            val w = surfaceWidth
-            val h = surfaceHeight
-            if (w <= 0 || h <= 0) return null
-            val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
-            val upsideDown = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            pixels.rewind()
-            upsideDown.copyPixelsFromBuffer(pixels)
-            // GL's rows run bottom to top.
-            val flip = Matrix().apply { preScale(1f, -1f) }
-            return Bitmap.createBitmap(upsideDown, 0, 0, w, h, flip, false).also { upsideDown.recycle() }
-        }
+    }
     }
 
     /** RGBA8 + depth 24 with 4x MSAA when available, otherwise without. */

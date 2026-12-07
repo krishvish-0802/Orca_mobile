@@ -1,5 +1,7 @@
 package com.orcamobile.core.designsystem.glass
 
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -136,14 +138,17 @@ private fun octagon(centre: Offset, radius: Float, spin: Float): Path = Path().a
 /**
  * Frosted glass of [shape]: what's behind ([source], the app's backdrop by
  * default) blurred and tinted ([tint], the surface colour by default), a
- * sheen across its top and a hairline rim catching the light. With [blur]
- * false it's tint only: for many small pieces (a long list's rows), cheaper.
+ * sheen across its top and a hairline rim catching the light. A live blur
+ * redraws with everything under it, every frame, so only what floats over
+ * moving content asks for it ([blur]: the bars, the edge panel); the rest is
+ * tint only, which looks the same over the still backdrop and costs nothing.
  */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun Modifier.glass(
     shape: Shape,
     tint: Color = Color.Unspecified,
-    blur: Boolean = true,
+    blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
 ): Modifier {
     val colors = MaterialTheme.colorScheme
@@ -163,6 +168,9 @@ fun Modifier.glass(
         .then(
             if (backdrop != null) {
                 Modifier.hazeEffect(backdrop.haze) {
+                    // Blurred from a third of the resolution: a blur hides the difference, and it's
+                    // a ninth of the pixels to draw each frame.
+                    inputScale = HazeInputScale.Auto
                     backgroundColor = colors.background
                     tints = listOf(HazeTint(fill))
                     blurRadius = 26.dp
@@ -216,7 +224,7 @@ fun GlassSurface(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     tint: Color = Color.Unspecified,
-    blur: Boolean = true,
+    blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
