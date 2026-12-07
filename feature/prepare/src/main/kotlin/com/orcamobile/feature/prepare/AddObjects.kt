@@ -3,6 +3,7 @@ package com.orcamobile.feature.prepare
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
-import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.model.PrimitiveShape
 
 /** The shapes offered as new objects, in the desktop's order (the slab is a part's, sized to its object). */
@@ -70,11 +70,12 @@ private fun AddChoices(onPickFiles: () -> Unit, onShape: (PrimitiveShape) -> Uni
 @Composable
 internal fun EmptyPlateCard(onIntent: (PrepareIntent) -> Unit, modifier: Modifier = Modifier) {
     val pick = rememberModelFilePicker { onIntent(PrepareIntent.AddFiles(it)) }
-    GlassSurface(modifier = modifier.widthIn(max = 420.dp).padding(24.dp), shape = MaterialTheme.shapes.extraLarge, blur = false) {
+    // No card: the choices stand on the plate's frost, the plate clear above them.
+    Box(modifier.widthIn(max = 460.dp)) {
         Column(
-            Modifier.padding(24.dp),
+            Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(stringResource(R.string.prepare_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(

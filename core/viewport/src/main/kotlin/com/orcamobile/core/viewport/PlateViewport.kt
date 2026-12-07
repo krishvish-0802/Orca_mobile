@@ -149,8 +149,12 @@ fun PlateViewport(
     handleTransform: InstanceTransform? = null,
     /** How much of the plate's foot something covers (an opened dock): the wheels sit above it. */
     footInset: Dp = 0.dp,
+    /** How much of the plate's right side something covers (a dock standing there): the wheels keep left of it. */
+    endInset: Dp = 0.dp,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
+    /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
+    onViewSettled: () -> Unit = {},
     /** The text being placed: its letters' height (or picture's width), mm, read beside the size wheel's percent. */
     textSizeMm: Double? = null,
     /**
@@ -261,6 +265,7 @@ fun PlateViewport(
     }
     val surface = remember { PlateSurfaceView(context) }
     val currentOnSnapshot by rememberUpdatedState(onSnapshot)
+    val currentOnViewSettled by rememberUpdatedState(onViewSettled)
     LaunchedEffect(snapshotRequest) {
         if (snapshotRequest > 0) surface.snapshot(snapshotScale) { currentOnSnapshot(it.asImageBitmap()) }
     }
@@ -415,6 +420,7 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { position ->
                                 val text = currentText
                                 text != null && surface.embossHits(text, position.x, position.y)
@@ -447,6 +453,7 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { false },
                             onDrag = { _, _ -> false },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
@@ -456,7 +463,7 @@ fun PlateViewport(
                         )
                     },
             )
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
                 DragHandle("Cut", "↕", AXIS_COLORS[2], onEdited = {}) { from, to, _ ->
                     val center = cutCenter
                     val dz = center?.let { surface.verticalDrag(it, from.x, from.y, to.x, to.y) }
@@ -549,6 +556,7 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { position ->
                                 val selected = currentSelection
                                 val volume = currentVolume
@@ -601,14 +609,14 @@ fun PlateViewport(
             TextWheelSwitch(
                 sizing = sizing,
                 onSizing = { sizing = it },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset),
             )
             GlassSurface(
                 shape = RoundedCornerShape(28.dp),
                 blur = false,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + footInset)
+                    .padding(start = 12.dp, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
             ) {
@@ -658,7 +666,7 @@ fun PlateViewport(
             val onEdited = { currentOnPlateEdited() }
             when (handleMode) {
                 HandleMode.MOVE -> if (highlightedVolume != null) {
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
                         DragHandle("Z", "↕", AXIS_COLORS[2], onEdited) { from, to, _ ->
                             surface.liftVolume(from.x, from.y, to.x, to.y)
                         }
@@ -673,7 +681,7 @@ fun PlateViewport(
                     axisColours = AXIS_COLORS,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + footInset)
+                        .padding(start = 12.dp, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
                         .widthIn(max = 480.dp)
                         .fillMaxWidth(),
                 )
@@ -866,6 +874,8 @@ private suspend fun PointerInputScope.plateGestures(
     onEdited: () -> Unit,
     /** A quick tap of two or more fingers that hardly moved: how many. */
     onFingerTap: (Int) -> Unit = {},
+    /** After every gesture, once the fingers are off: the view (or the plate) may have changed. */
+    onSettled: () -> Unit = {},
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -906,6 +916,7 @@ private suspend fun PointerInputScope.plateGestures(
         if (edited) onEdited()
         val quick = lastUptime - down.uptimeMillis < FINGER_TAP_MILLIS
         if (!edited && fingers >= 2 && quick && travel < FINGER_TAP_TRAVEL_DP * density * fingers) onFingerTap(fingers)
+        onSettled()
     }
 }
 

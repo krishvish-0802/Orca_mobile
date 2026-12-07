@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
@@ -117,7 +115,7 @@ internal fun Dock(
                 transformOrigin = TransformOrigin(0.5f, 1f)
                 scaleY = if (moved < 0f && size.height > 0f) 1f + (-moved / size.height).coerceAtMost(0.08f) else 1f
             }
-            .glass(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+            // No pane of its own: it stands on the plate's frost, which comes on gradually above it.
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(
@@ -167,9 +165,7 @@ internal fun Dock(
 @Composable
 private fun SideDock(summary: String, modifier: Modifier, bar: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier
-            .glass(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(

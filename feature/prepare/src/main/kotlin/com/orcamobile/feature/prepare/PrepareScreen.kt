@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,10 +76,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -102,6 +107,8 @@ import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassIconButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.ProgressiveFrost
+import com.orcamobile.core.designsystem.glass.bleed
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
@@ -121,6 +128,7 @@ import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.viewport.BrimEarsView
 import com.orcamobile.core.viewport.HandleMode
 import com.orcamobile.core.viewport.PlateViewport
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -539,6 +547,10 @@ fun PrepareScreen(
     var dockOpen by rememberSaveable { mutableStateOf(false) }
     var sending by rememberSaveable { mutableStateOf(false) }
     var stillRequest by remember { mutableIntStateOf(0) }
+    // The plate's frost (under the dock, fading in above it): a picture of the plate, taken
+    // anew whenever the view or the plate may have changed.
+    var frostRequest by remember { mutableIntStateOf(0) }
+    var frost by remember { mutableStateOf<ImageBitmap?>(null) }
     var plateStill by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(plateCovered) {
         if (plateCovered) stillRequest++ else plateStill = null
@@ -585,8 +597,23 @@ fun PrepareScreen(
         val peekDp = with(LocalDensity.current) { peek.toDp() }
         // What the opened dock covers of the plate's foot: the toolbar and wheels rise above it.
         val footInset = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
+        // The plate reaches under the top bar and under the dock: no edge cuts it off; the
+        // dock stands on frost that comes on gradually above it.
+        val topBleed = padding.calculateTopPadding()
+        val sideBleed = if (wide) SIDE_DOCK_WIDTH else 0.dp
+        val footBleed = if (wide) 0.dp else peekDp
+        val bleedArea = Modifier.fillMaxSize().bleed(top = topBleed, bottom = footBleed, end = sideBleed)
+        val dark = state.darkBuildArea && isSystemInDarkTheme()
+        var plateOrigin by remember { mutableStateOf(Offset.Zero) }
+        var dockEdge by remember { mutableFloatStateOf(Float.NaN) }
+        var cardEdge by remember { mutableFloatStateOf(Float.NaN) }
+        val empty = state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null
+        LaunchedEffect(state.plateRevision, state.bed, state.selection, preview?.layers, preview?.summary?.id, dark, wide, state.project?.objects?.size) {
+            delay(FROST_SETTLE_MILLIS)
+            frostRequest++
+        }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(bottom = if (wide) 0.dp else peekDp, end = if (wide) SIDE_DOCK_WIDTH else 0.dp)) {
+            Box(Modifier.fillMaxSize().padding(bottom = footBleed, end = sideBleed).onGloballyPositioned { plateOrigin = it.positionInRoot() }) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -608,8 +635,11 @@ fun PrepareScreen(
                     highlightedVolume = list.selectedVolume,
                     handleMode = state.handleMode,
                     handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
-                    footInset = footInset,
-                    darkScene = state.darkBuildArea && isSystemInDarkTheme(),
+                    // The plate's own wheels sit above the whole dock (it reaches under it).
+                    footInset = footInset + footBleed,
+                    endInset = sideBleed,
+                    darkScene = dark,
+                    onViewSettled = { frostRequest++ },
                     textSizeMm = tools.emboss.let { emboss ->
                         if (emboss.mode == EmbossMode.TEXT) emboss.letterHeightMm else emboss.svgWidthMm.takeIf { it > 0 } ?: emboss.size?.first
                     },
@@ -662,22 +692,45 @@ fun PrepareScreen(
                     onTextMoved = { tools.onEmboss(EmbossIntent.Moved) },
                     onTextResize = { tools.onEmboss(EmbossIntent.Resize(it)) },
                     onSurfaceTap = { pick -> tools.onEmboss(EmbossIntent.PlaceOn(pick)) },
-                    snapshotRequest = stillRequest,
+                    snapshotRequest = stillRequest + frostRequest,
                     // Where the blur is drawn (Android 12+) a sharp still; before, a tiny one, soft when stretched.
                     snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
-                    onSnapshot = { still -> if (plateCovered) plateStill = still },
-                    modifier = Modifier.fillMaxSize(),
+                    onSnapshot = { still ->
+                        frost = still
+                        if (plateCovered) plateStill = still
+                    },
+                    modifier = bleedArea,
                 )
                 plateStill?.let { still ->
-                    Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                    Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = bleedArea)
                 }
-                // An empty plate asks for something to print.
-                if (state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null) {
-                    EmptyPlateCard(onIntent, Modifier.align(Alignment.Center))
+                // Frost from just above the dock (or the empty plate's choices) down: no line between.
+                val density = LocalDensity.current
+                val edge = listOf(dockEdge, if (empty) cardEdge else Float.NaN).filter { !it.isNaN() }.minOrNull()
+                if (edge != null) {
+                    val feather = if (wide) 96.dp else 140.dp
+                    val local = if (wide) edge - plateOrigin.x else edge - (plateOrigin.y - with(density) { topBleed.toPx() })
+                    ProgressiveFrost(
+                        still = frost,
+                        clearUntil = local - with(density) { (feather - 12.dp).toPx() },
+                        feather = feather,
+                        across = wide,
+                        modifier = bleedArea,
+                    )
+                }
+                // An empty plate asks for something to print, in its lower half; the upper shows the plate.
+                if (empty) {
+                    EmptyPlateCard(
+                        onIntent,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = footInset)
+                            .onGloballyPositioned { cardEdge = it.boundsInRoot().top },
+                    )
                 }
                 // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
                 val wheel = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
-                if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel) {
+                if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel && !empty) {
                     PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + footInset))
                 }
                 val gestureHint = when {
@@ -762,8 +815,10 @@ fun PrepareScreen(
                 side = wide,
                 modifier = if (wide) {
                     Modifier.align(Alignment.CenterEnd).width(SIDE_DOCK_WIDTH).fillMaxHeight()
+                        .onGloballyPositioned { dockEdge = it.boundsInRoot().left }
                 } else {
                     Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height }
+                        .onGloballyPositioned { dockEdge = it.boundsInRoot().top }
                 },
                 bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
             ) {
@@ -842,6 +897,9 @@ fun PrepareScreen(
         }
     }
 }
+
+/** How long after a change the plate is pictured for its frost (it has drawn by then). */
+private const val FROST_SETTLE_MILLIS = 150L
 
 /** The dock's width standing at the right of the plate (landscape). */
 private val SIDE_DOCK_WIDTH = 380.dp

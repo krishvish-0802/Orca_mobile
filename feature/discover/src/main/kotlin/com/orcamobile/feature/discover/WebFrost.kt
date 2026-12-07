@@ -20,14 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -77,23 +77,33 @@ internal fun WebFrost(
     }
     val colors = MaterialTheme.colorScheme
     val tint = colors.surface.copy(alpha = if (colors.isDark) 0.5f else 0.55f)
-    val rim = Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.5f)
     if (shown <= 0f || bands.isEmpty()) return
     Box(
         modifier
-            .graphicsLayer { alpha = shown }
+            .graphicsLayer {
+                alpha = shown
+                // Drawn apart, so the mask below takes it away by degrees.
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
             .drawWithContent {
-                val path = Path().apply { bands.forEach { addRect(it) } }
-                val content = this
-                clipPath(path) {
-                    content.drawContent()
-                    drawRect(tint)
-                }
-                // A hairline where each band meets the page.
-                for (band in bands) {
-                    val y = if (band.top <= 0f) band.bottom else band.top
-                    drawLine(rim, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                }
+                drawContent()
+                drawRect(tint)
+                // Frosted inside the bands, fading out over their inner edge: no line where they end.
+                val height = size.height
+                if (height <= 0f) return@drawWithContent
+                val feather = FEATHER.toPx()
+                val top = bands.filter { it.top <= 0f }.maxOfOrNull { it.bottom } ?: 0f
+                val bottom = bands.filter { it.top > 0f }.minOfOrNull { it.top } ?: height
+                fun at(y: Float) = (y / height).coerceIn(0f, 1f)
+                val stops = arrayOf(
+                    0f to Color.Black,
+                    at(top - feather) to Color.Black,
+                    at(top) to Color.Transparent,
+                    at(bottom) to Color.Transparent,
+                    at(bottom + feather) to Color.Black,
+                    1f to Color.Black,
+                )
+                drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
             },
     ) {
         androidx.compose.foundation.Canvas(
@@ -115,6 +125,9 @@ private fun View.drawScaled(target: Bitmap, scale: Float) {
     canvas.translate(-scrollX.toFloat(), -scrollY.toFloat())
     draw(canvas)
 }
+
+/** How far the frost fades out over each band's inner edge. */
+private val FEATHER = 28.dp
 
 /** How often the page is pictured while the frost shows. */
 private const val REFRESH_MILLIS = 150L
