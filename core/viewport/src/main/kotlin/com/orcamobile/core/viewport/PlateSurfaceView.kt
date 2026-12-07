@@ -636,7 +636,6 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             }
         }
     }
-    }
 
     /** RGBA8 + depth 24 with 4x MSAA when available, otherwise without. */
     private class MultisampleConfigChooser : EGLConfigChooser {
