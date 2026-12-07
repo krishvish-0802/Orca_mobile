@@ -68,8 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
@@ -106,10 +108,16 @@ fun HomeRoute(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // On start and whenever the app comes back: is there a newer build?
-    LifecycleResumeEffect(viewModel) {
-        viewModel.onIntent(HomeIntent.CheckForUpdate)
-        onPauseOrDispose { }
+    // On start, whenever the app comes back, and every little while as Home stays open: is there a
+    // newer build? (The view model spaces the checks out.)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.onIntent(HomeIntent.CheckForUpdate)
+                delay(UPDATE_POLL_MILLIS)
+            }
+        }
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -587,6 +595,9 @@ private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide:
         }
     }
 }
+
+/** How often Home asks for a newer build while it's open. */
+private const val UPDATE_POLL_MILLIS = 2 * 60 * 1000L
 
 /** How long after the plate is shown it's pictured for its frost (it has drawn by then). */
 private const val PLATE_SETTLE_MILLIS = 400L

@@ -112,16 +112,24 @@ class HomeViewModel @Inject constructor(
 
     // --- updates ------------------------------------------------------------
 
-    /** At most every few minutes; a found update stays until it is installed or dismissed. */
+    /**
+     * At most once a minute. A found update stays until it is installed or
+     * dismissed, unless a newer build turns up meanwhile: that replaces it
+     * (not while one is downloading).
+     */
     private fun checkForUpdate() {
         val now = System.currentTimeMillis()
-        if (now - lastCheck < CHECK_INTERVAL_MS || _state.value.update !is UpdateUiState.None) return
+        if (now - lastCheck < CHECK_INTERVAL_MS || _state.value.update is UpdateUiState.Downloading) return
         lastCheck = now
         viewModelScope.launch {
             // Offline or GitHub unreachable: nothing to show, try again later.
             val update = updates.check().getOrNull() ?: return@launch
             if (update.versionCode <= dismissedVersion) return@launch
-            _state.update { if (it.update is UpdateUiState.None) it.copy(update = UpdateUiState.Available(update)) else it }
+            _state.update { state ->
+                val shown = state.update
+                val newer = shown.update()?.let { update.versionCode > it.versionCode } ?: true
+                if (newer && shown !is UpdateUiState.Downloading) state.copy(update = UpdateUiState.Available(update)) else state
+            }
         }
     }
 
@@ -183,7 +191,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private companion object {
-        const val CHECK_INTERVAL_MS = 5 * 60 * 1000L
+        const val CHECK_INTERVAL_MS = 60 * 1000L
     }
 
     private fun EngineStatus.toUiState(): EngineUiState = when (this) {
