@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 
@@ -68,11 +72,13 @@ internal fun Dock(
     side: Boolean = false,
     /** At the foot, opened: its height at most (the plate keeps the rest); its content scrolls past it. */
     maxHeight: Dp = Dp.Infinity,
+    /** A tap on the line saying what prints it: the way to change that (set once, changed rarely). */
+    onSummary: (() -> Unit)? = null,
     bar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (side) {
-        SideDock(summary, modifier, bar, content)
+        SideDock(summary, onSummary, modifier, bar, content)
         return
     }
     val pull = remember { Animatable(0f) }
@@ -140,15 +146,7 @@ internal fun Dock(
                     .size(width = 36.dp, height = 5.dp)
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape),
             )
-            Text(
-                summary,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
+            SummaryLine(summary, onSummary, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
         }
         AnimatedVisibility(
             visible = open,
@@ -176,24 +174,49 @@ internal fun Dock(
 
 /** The dock standing at the plate's left: what prints, then its content (scrolling), the slice bar at its foot. */
 @Composable
-private fun SideDock(summary: String, modifier: Modifier, bar: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun SideDock(
+    summary: String,
+    onSummary: (() -> Unit)?,
+    modifier: Modifier,
+    bar: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            summary,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        SummaryLine(summary, onSummary, maxLines = 2)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
         bar()
+    }
+}
+
+/** What prints it, small; with [onSummary], a tap (and a tune mark) changes it. */
+@Composable
+private fun SummaryLine(summary: String, onSummary: (() -> Unit)?, maxLines: Int, modifier: Modifier = Modifier) {
+    val colour = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier
+            .clip(CircleShape)
+            .then(if (onSummary != null) Modifier.clickable(role = Role.Button, onClick = onSummary) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (onSummary != null) Icon(OrcaIcons.Tune, contentDescription = null, tint = colour, modifier = Modifier.size(16.dp))
+        Text(
+            summary,
+            style = MaterialTheme.typography.labelMedium,
+            color = colour,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false),
+        )
     }
 }
 

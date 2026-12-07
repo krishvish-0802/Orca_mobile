@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -159,6 +163,11 @@ fun PlateViewport(
      * plate centres in it and is framed to it. A new one frames it again.
      */
     focus: Rect? = null,
+    /**
+     * Where the turning and sizing wheels go (null: along the plate's foot): the
+     * host shows [WheelSlot.content] among its menus, off the plate.
+     */
+    wheelSlot: WheelSlot? = null,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
     /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
@@ -612,91 +621,106 @@ fun PlateViewport(
                     },
             )
         }
-        if (editingText != null && surfaceTaps && preview == null) {
-            // One wheel for the text, turning it or sizing it: the switch at the right edge says which.
-            var sizing by rememberSaveable { mutableStateOf(false) }
-            TextWheelSwitch(
-                sizing = sizing,
-                onSizing = { sizing = it },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset),
+        // The wheel for the text or the selected object: in the host's slot, or along the plate's foot.
+        var sizing by rememberSaveable { mutableStateOf(false) }
+        val textWheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+            // One wheel for the text, turning it or sizing it: the switch above says which.
+            Column(wheelModifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextWheelSwitch(sizing = sizing, onSizing = { sizing = it })
+                GlassSurface(shape = RoundedCornerShape(28.dp), blur = false, modifier = Modifier.fillMaxWidth()) {
+                    // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
+                    key(sizing) {
+                        if (sizing) {
+                            // Shown live by stretching the text; the new size is handed on (and the
+                            // text made anew at it) once the wheel stops.
+                            val startMm = remember { textSizeMm }
+                            var shown by remember { mutableDoubleStateOf(100.0) }
+                            var committed by remember { mutableDoubleStateOf(100.0) }
+                            ValueWheel(
+                                base = 100.0,
+                                onChange = { from, to ->
+                                    shown = to
+                                    if (from > 0) currentText?.let { surface.embossStretch(it, (to / from).toFloat()) }
+                                },
+                                onSettled = {
+                                    if (shown != committed && committed > 0) {
+                                        onTextResize(shown / committed)
+                                        committed = shown
+                                    }
+                                },
+                                format = { "${it.roundToInt()} %" },
+                                detail = { percent -> startMm?.let { millimetres(it * percent / 100) } },
+                                labelEvery = 25,
+                                range = 5.0..2000.0,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        } else {
+                            ValueWheel(
+                                base = 0.0,
+                                onChange = { from, to ->
+                                    currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
+                                },
+                                onSettled = { currentOnTextMoved() },
+                                format = { "${it.roundToInt()}°" },
+                                labelEvery = 15,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val objectWheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+            // Turning and sizing: a thumbwheel.
+            TransformWheel(
+                mode = handleMode,
+                transform = handleTransform,
+                surface = surface,
+                onEdited = { currentOnPlateEdited() },
+                axisColours = AXIS_COLORS,
+                modifier = wheelModifier,
             )
-            GlassSurface(
-                shape = RoundedCornerShape(28.dp),
-                blur = false,
-                modifier = Modifier
+        }
+        val wheel = when {
+            editingText != null && surfaceTaps && preview == null -> textWheel
+            // The handles work on one object; a multi-selection moves and turns by touch.
+            editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null &&
+                !surfaceTaps && (handleMode == HandleMode.ROTATE || handleMode == HandleMode.SCALE) -> objectWheel
+            else -> null
+        }
+        if (wheelSlot != null) {
+            SideEffect { wheelSlot.content = wheel }
+            DisposableEffect(wheelSlot) { onDispose { wheelSlot.content = null } }
+        } else {
+            wheel?.invoke(
+                Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 12.dp + startInset, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
-            ) {
-                // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
-                key(sizing) {
-                    if (sizing) {
-                        // Shown live by stretching the text; the new size is handed on (and the
-                        // text made anew at it) once the wheel stops.
-                        val startMm = remember { textSizeMm }
-                        var shown by remember { mutableDoubleStateOf(100.0) }
-                        var committed by remember { mutableDoubleStateOf(100.0) }
-                        ValueWheel(
-                            base = 100.0,
-                            onChange = { from, to ->
-                                shown = to
-                                if (from > 0) currentText?.let { surface.embossStretch(it, (to / from).toFloat()) }
-                            },
-                            onSettled = {
-                                if (shown != committed && committed > 0) {
-                                    onTextResize(shown / committed)
-                                    committed = shown
-                                }
-                            },
-                            format = { "${it.roundToInt()} %" },
-                            detail = { percent -> startMm?.let { millimetres(it * percent / 100) } },
-                            labelEvery = 25,
-                            range = 5.0..2000.0,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    } else {
-                        ValueWheel(
-                            base = 0.0,
-                            onChange = { from, to ->
-                                currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
-                            },
-                            onSettled = { currentOnTextMoved() },
-                            format = { "${it.roundToInt()}°" },
-                            labelEvery = 15,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-            }
+            )
         }
-        // The handles work on one object; a multi-selection moves and turns by touch.
-        if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null && !surfaceTaps) {
-            val onEdited = { currentOnPlateEdited() }
-            when (handleMode) {
-                HandleMode.MOVE -> if (highlightedVolume != null) {
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
-                        DragHandle("Z", "↕", AXIS_COLORS[2], onEdited) { from, to, _ ->
-                            surface.liftVolume(from.x, from.y, to.x, to.y)
-                        }
-                    }
+        // Lifting the selected object: a handle at the plate's side.
+        if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null &&
+            !surfaceTaps && handleMode == HandleMode.MOVE && highlightedVolume != null
+        ) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
+                DragHandle("Z", "↕", AXIS_COLORS[2], { currentOnPlateEdited() }) { from, to, _ ->
+                    surface.liftVolume(from.x, from.y, to.x, to.y)
                 }
-                // Turning and sizing: a thumbwheel along the plate's foot.
-                HandleMode.ROTATE, HandleMode.SCALE -> TransformWheel(
-                    mode = handleMode,
-                    transform = handleTransform,
-                    surface = surface,
-                    onEdited = onEdited,
-                    axisColours = AXIS_COLORS,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(start = 12.dp + startInset, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
-                        .widthIn(max = 480.dp)
-                        .fillMaxWidth(),
-                )
             }
         }
     }
+}
+
+/**
+ * Where a [PlateViewport] puts the wheel for turning and sizing, for its host to
+ * show among its menus (null: no wheel now). The wheel takes the modifier given.
+ */
+@Stable
+class WheelSlot {
+    var content: (@Composable (Modifier) -> Unit)? by mutableStateOf(null)
+        internal set
 }
 
 
@@ -955,11 +979,11 @@ private fun WipeTower.holds(p: Offset): Boolean {
 /** How far around the tower a finger still grabs it, mm. */
 private const val TOWER_REACH_MM = 3.0
 
-/** Which the text's wheel does: turn (↻) or size (⇕), one above the other on a glass pill. */
+/** Which the text's wheel does: turn (↻) or size (⇕), side by side on a glass pill. */
 @Composable
 private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     GlassSurface(shape = RoundedCornerShape(28.dp), blur = false, modifier = modifier) {
-        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((size, symbol, label) in listOf(Triple(false, "↻", "Turn"), Triple(true, "⇕", "Size"))) {
                 val chosen = sizing == size
                 GlassSurface(
@@ -968,9 +992,10 @@ private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifi
                     tint = if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
                     onClick = { onSizing(size) },
                 ) {
-                    Column(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val colour = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         Text(symbol, color = colour, style = MaterialTheme.typography.titleMedium)

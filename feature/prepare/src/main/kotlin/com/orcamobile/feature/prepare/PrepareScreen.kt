@@ -132,6 +132,7 @@ import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.viewport.BrimEarsView
 import com.orcamobile.core.viewport.HandleMode
 import com.orcamobile.core.viewport.PlateViewport
+import com.orcamobile.core.viewport.WheelSlot
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -549,6 +550,10 @@ fun PrepareScreen(
     PrepareFeel(state)
     var sliceDetails by rememberSaveable { mutableStateOf(false) }
     var dockOpen by rememberSaveable { mutableStateOf(false) }
+    // What prints it (set once, changed rarely): in a sheet, off the dock.
+    var presetsOpen by rememberSaveable { mutableStateOf(false) }
+    // The plate's turning and sizing wheels show in the dock, off the plate.
+    val wheelSlot = remember { WheelSlot() }
     var sending by rememberSaveable { mutableStateOf(false) }
     var stillRequest by remember { mutableIntStateOf(0) }
     // The plate's frost (under the dock, fading in above it): a picture of the plate, taken
@@ -601,19 +606,20 @@ fun PrepareScreen(
         val screenWidth = startPad + maxWidth + padding.calculateEndPadding(layoutDirection)
         val screenHeight = topPad + maxHeight + bottomPad
         val sideWidth = screenWidth * (1f - PlateSplit.WIDE) - startPad
-        val dockMax = screenHeight * (1f - PlateSplit.UPRIGHT) - bottomPad
+        // Upright, the dock and the toolbar riding on it keep to the lower half.
+        val dockMax = screenHeight * (1f - PlateSplit.UPRIGHT) - bottomPad - TOOLBAR_ROOM
         val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
         // A tool or the preview needs its panel: the dock opens for it.
-        val needsPanel = preview != null || state.meshTool != null || state.paint != null
+        // So does a selected object (its handle modes and wheel are there).
+        val needsPanel = preview != null || state.meshTool != null || state.paint != null || state.selection != null
         LaunchedEffect(needsPanel) { if (needsPanel) dockOpen = true }
         var peek by remember { mutableIntStateOf(0) }
         var docked by remember { mutableIntStateOf(0) }
         val peekDp = with(LocalDensity.current) { peek.toDp() }
         // What the opened dock covers of the plate's foot (an empty plate's choices rise above it).
         val dockCover = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
-        // Upright, the plate's controls (toolbar, wheels, handle modes) keep to the upper half, open
-        // dock or not: nothing overlaps; the plate centres above them.
-        val footInset = if (wide) 0.dp else (dockMax - peekDp).coerceAtLeast(0.dp)
+        // Upright, what's left on the plate keeps to the upper half, open dock or not.
+        val footInset = if (wide) 0.dp else (dockMax + TOOLBAR_ROOM - peekDp).coerceAtLeast(0.dp)
         // The plate reaches under the top bar and under the dock: no edge cuts it off; the
         // dock stands on frost that comes on gradually above it.
         val topBleed = topPad
@@ -624,7 +630,7 @@ fun PrepareScreen(
         // start padding): under the top bar, down to the middle (upright) or right of the dock.
         val focus = with(density) {
             val left = if (wide) (screenWidth * (1f - PlateSplit.WIDE)).toPx() else 0f
-            val bottom = if (wide) (screenHeight - bottomPad - TOOLBAR_ROOM).toPx() else (screenHeight * PlateSplit.UPRIGHT - TOOLBAR_ROOM).toPx()
+            val bottom = if (wide) (screenHeight - bottomPad - TOOLBAR_ROOM).toPx() else (screenHeight * PlateSplit.UPRIGHT).toPx()
             Rect(left, topPad.toPx(), screenWidth.toPx(), bottom).translate(-startPad.toPx(), 0f)
         }
         val dark = state.darkBuildArea && isSystemInDarkTheme()
@@ -632,6 +638,10 @@ fun PrepareScreen(
         var dockEdge by remember { mutableFloatStateOf(Float.NaN) }
         var cardEdge by remember { mutableFloatStateOf(Float.NaN) }
         val empty = state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null
+        var toolbarEdge by remember { mutableFloatStateOf(Float.NaN) }
+        // The plate's tools, at hand while nothing else has the dock (a tool, painting, the preview).
+        val turning = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
+        val toolbar = state.project != null && preview == null && state.paint == null && state.meshTool == null && !turning && !empty
         LaunchedEffect(state.plateRevision, state.bed, state.selection, preview?.layers, preview?.summary?.id, dark, wide, focus, state.project?.objects?.size) {
             delay(FROST_SETTLE_MILLIS)
             frostRequest++
@@ -663,6 +673,7 @@ fun PrepareScreen(
                     footInset = footInset + footBleed,
                     startInset = sideBleed,
                     focus = focus,
+                    wheelSlot = wheelSlot,
                     darkScene = dark,
                     onViewSettled = { frostRequest++ },
                     textSizeMm = tools.emboss.let { emboss ->
@@ -730,7 +741,11 @@ fun PrepareScreen(
                     Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = bleedArea)
                 }
                 // Frost from just above the dock (or the empty plate's choices) down: no line between.
-                val edge = listOf(dockEdge, if (empty && !wide) cardEdge else Float.NaN).filter { !it.isNaN() }.minOrNull()
+                val edge = listOf(
+                    dockEdge,
+                    if (empty && !wide) cardEdge else Float.NaN,
+                    if (toolbar && !wide) toolbarEdge else Float.NaN,
+                ).filter { !it.isNaN() }.minOrNull()
                 if (edge != null) {
                     val feather = if (wide) 96.dp else 140.dp
                     val lead = with(density) { (feather - 12.dp).toPx() }
@@ -756,9 +771,16 @@ fun PrepareScreen(
                     )
                 }
                 // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
-                val wheel = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
-                if (state.project != null && preview == null && state.paint == null && state.meshTool == null && !wheel && !empty) {
-                    PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + footInset))
+                if (toolbar) {
+                    // Upright it rides on the dock, in the lower half; on its side, at the plate's foot.
+                    PlateToolbar(
+                        state,
+                        onIntent,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + dockCover)
+                            .onGloballyPositioned { toolbarEdge = it.boundsInRoot().top },
+                    )
                 }
                 val gestureHint = when {
                     state.paint != null -> R.string.prepare_paint_gestures
@@ -780,14 +802,6 @@ fun PrepareScreen(
                             .padding(start = 64.dp, end = 64.dp, top = 12.dp)
                             .glass(MaterialTheme.shapes.medium, blur = false)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-                if (preview == null && state.selection != null && state.group.isEmpty() && state.plateEditable && state.meshTool == null) {
-                    HandleModePicker(
-                        mode = state.handleMode,
-                        onMode = { onIntent(PrepareIntent.SetHandleMode(it)) },
-                        // Centred on the plate's part, beside it (upright, above the split).
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp, bottom = footInset),
                     )
                 }
                 if (state.project != null && preview == null && (state.meshTool == null || state.meshTool == MeshTool.EMBOSS)) {
@@ -842,6 +856,7 @@ fun PrepareScreen(
                 onFolded = { peek = it },
                 side = wide,
                 maxHeight = dockMax,
+                onSummary = { presetsOpen = true },
                 modifier = if (wide) {
                     Modifier.align(Alignment.CenterStart).width(sideWidth).fillMaxHeight()
                         .onGloballyPositioned { dockEdge = it.boundsInRoot().right }
@@ -854,7 +869,14 @@ fun PrepareScreen(
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (empty && wide) EmptyPlateCard(onIntent, Modifier.align(Alignment.CenterHorizontally))
                 if (state.project != null) PlateStrip(state, onIntent, Modifier.fillMaxWidth())
-                PresetBar(state, onIntent)
+                if (preview == null && state.selection != null && state.group.isEmpty() && state.plateEditable && state.meshTool == null) {
+                    HandleModePicker(
+                        mode = state.handleMode,
+                        onMode = { onIntent(PrepareIntent.SetHandleMode(it)) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+                wheelSlot.content?.invoke(Modifier.fillMaxWidth())
                 // The selected object's or the tool's panel; the dock scrolls past its most (half
                 // the screen at the foot) only on a screen too short for it.
                 Column(
@@ -915,6 +937,32 @@ fun PrepareScreen(
                 }
             }
         }
+        }
+    }
+    if (presetsOpen) {
+        ModalBottomSheet(onDismissRequest = { presetsOpen = false }) {
+            Column(
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.prepare_presets_title), style = MaterialTheme.typography.titleLarge)
+                PresetBar(state, onIntent)
+            }
+        }
+    }
+    state.unsaved?.let { prompt ->
+        key(prompt) {
+            UnsavedChangesDialog(
+                changes = prompt.changes,
+                from = prompt.from,
+                to = prompt.to,
+                canSave = true,
+                error = prompt.error,
+                onKeep = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Keep)) },
+                onDiscard = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Discard)) },
+                onSave = { name -> onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Save(name))) },
+                onDismiss = { onIntent(PrepareIntent.ResolveUnsaved(null)) },
+            )
         }
     }
     if (sliceDetails && (state.slice is SliceUiState.Done || state.slice is SliceUiState.Failed)) SliceDetailsSheet(state, onIntent, onOpenSetting) { sliceDetails = false }
@@ -1156,21 +1204,6 @@ private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit) 
             marked = field.kind?.let(choices::userNames).orEmpty(),
             markLabel = stringResource(R.string.prepare_preset_yours),
         )
-    }
-    state.unsaved?.let { prompt ->
-        key(prompt) {
-            UnsavedChangesDialog(
-                changes = prompt.changes,
-                from = prompt.from,
-                to = prompt.to,
-                canSave = true,
-                error = prompt.error,
-                onKeep = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Keep)) },
-                onDiscard = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Discard)) },
-                onSave = { name -> onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Save(name))) },
-                onDismiss = { onIntent(PrepareIntent.ResolveUnsaved(null)) },
-            )
-        }
     }
 }
 
@@ -1444,7 +1477,7 @@ private fun HandleModePicker(mode: HandleMode, onMode: (HandleMode) -> Unit, mod
         shape = MaterialTheme.shapes.large,
         blur = false,
     ) {
-        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (entry in HandleMode.entries) {
                 FilterChip(
                     selected = mode == entry,
