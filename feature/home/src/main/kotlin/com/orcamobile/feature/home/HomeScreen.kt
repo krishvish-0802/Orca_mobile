@@ -3,7 +3,13 @@ package com.orcamobile.feature.home
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -63,6 +73,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -611,20 +623,58 @@ private val PULL_TO_OPEN = 88.dp
 private const val PULL_RESISTANCE = 0.6f
 private const val FLING_TO_OPEN = 1800f
 
-/** Says what the plate behind does: tap it, or pull the options down, for an empty one. */
+/**
+ * Says what the plate behind does without words: a glowing chevron pair that
+ * slides down now and then (pull the options down, or tap the plate); on its
+ * side, pointing right, at the plate.
+ */
 @Composable
 private fun EmptyPlateHint(wide: Boolean, modifier: Modifier = Modifier) {
-    Row(
-        modifier.glass(OctagonShape, blur = false).padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val glow = MaterialTheme.colorScheme.primary
+    val label = stringResource(if (wide) R.string.home_empty_plate_hint_wide else R.string.home_empty_plate_hint)
+    val motion = rememberInfiniteTransition(label = "hint")
+    // A slide and back, then a rest: still between beats, so it draws nothing then.
+    val beat by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = HINT_BEAT_MILLIS
+                0f at 0
+                1f at 520 using FastOutSlowInEasing
+                0f at 1100 using FastOutSlowInEasing
+                0f at HINT_BEAT_MILLIS
+            },
+        ),
+        label = "beat",
+    )
+    Canvas(
+        modifier
+            .size(width = 56.dp, height = 44.dp)
+            .semantics { contentDescription = label },
     ) {
-        // On its side the plate is at the right, and only a tap opens it.
-        Icon(
-            if (wide) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(stringResource(if (wide) R.string.home_empty_plate_hint_wide else R.string.home_empty_plate_hint), style = MaterialTheme.typography.labelMedium)
+        val travel = 8.dp.toPx() * beat
+        rotate(if (wide) -90f else 0f) {
+            for (step in 0..1) {
+                // Two chevrons, the lower one brighter, both travelling the way to go.
+                val y = size.height * (0.32f + 0.3f * step) + travel
+                val half = size.width * 0.32f
+                val drop = size.height * 0.16f
+                val path = Path().apply {
+                    moveTo(center.x - half, y - drop)
+                    lineTo(center.x, y + drop)
+                    lineTo(center.x + half, y - drop)
+                }
+                val strength = (if (step == 0) 0.45f else 0.95f) * (0.75f + 0.25f * beat)
+                // The glow: wider, fainter strokes under the line.
+                for ((width, alpha) in listOf(12.dp to 0.08f, 8.dp to 0.14f, 5.dp to 0.22f)) {
+                    drawPath(path, glow.copy(alpha = alpha * strength), style = Stroke(width.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+                }
+                drawPath(path, glow.copy(alpha = strength), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+            }
+        }
     }
 }
+
+/** One beat of the hint: its slide and back, then a rest. */
+private const val HINT_BEAT_MILLIS = 2400

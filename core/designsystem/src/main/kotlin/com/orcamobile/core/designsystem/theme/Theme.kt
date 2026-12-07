@@ -2,6 +2,7 @@ package com.orcamobile.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -98,6 +99,10 @@ fun OrcaTheme(
     val context = LocalContext.current
     val haptics = remember(context) { Haptics(context.applicationContext) }
     CompositionLocalProvider(LocalHaptics provides haptics) {
-        MaterialTheme(colorScheme = colors, shapes = OrcaShapes, typography = OrcaTypography, content = content)
+        MaterialTheme(colorScheme = colors, shapes = OrcaShapes, typography = OrcaTypography) {
+            // Text and icons on the backdrop take its colour: screens and their glass are transparent
+            // (no Surface to say what goes on them), and Material's default is black, unreadable at night.
+            CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+        }
     }
 }
