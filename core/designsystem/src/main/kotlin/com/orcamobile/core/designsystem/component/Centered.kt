@@ -42,10 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.glass.pressBounce
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -119,14 +119,14 @@ fun CenteredTabs(
             Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.glass(PillShape, blur = false).padding(4.dp)) {
+            Box(Modifier.glass(OctagonShape, blur = false).padding(4.dp)) {
                 if (placed) {
                     Box(
                         Modifier
                             .offset { IntOffset(left.value.roundToInt(), 0) }
                             .width(with(LocalDensity.current) { width.value.toDp() })
                             .height(36.dp)
-                            .glass(PillShape, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), blur = false),
+                            .glass(OctagonShape, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), blur = false),
                     )
                 }
                 Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -2,7 +2,6 @@ package com.orcamobile.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -15,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orcamobile.core.designsystem.haptics.Haptics
 import com.orcamobile.core.designsystem.haptics.LocalHaptics
@@ -54,13 +52,13 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = DarkSurfaceContainerHighest,
 )
 
-/** Generous rounding throughout, as glass is cut: pills for buttons, soft slabs for cards, panels and sheets. */
+/** Cut, not rounded, as the phone is: chamfered slabs for fields, chips, cards, panels and sheets (see Facets). */
 private val OrcaShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = Facets.ExtraSmall,
+    small = Facets.Small,
+    medium = Facets.Medium,
+    large = Facets.Large,
+    extraLarge = Facets.ExtraLarge,
 )
 
 /** Heavy, tightly tracked titles over calm body text, as Apple sets type. */

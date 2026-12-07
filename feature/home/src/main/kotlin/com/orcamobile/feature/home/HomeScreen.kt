@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -77,11 +76,11 @@ import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
-import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.glass.ProgressiveFrost
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.layout.PlateSplit
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
@@ -413,7 +412,7 @@ private fun ConnectedPrinterRow(printer: ChosenPrinter?, onOpenPrinters: () -> U
             Box(
                 Modifier
                     .size(40.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    .background(MaterialTheme.colorScheme.primaryContainer, OctagonShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(if (printer == null) Icons.Filled.Add else Icons.Filled.Build, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -605,7 +604,7 @@ private const val FLING_TO_OPEN = 1800f
 @Composable
 private fun EmptyPlateHint(wide: Boolean, modifier: Modifier = Modifier) {
     Row(
-        modifier.glass(PillShape, blur = false).padding(horizontal = 14.dp, vertical = 6.dp),
+        modifier.glass(OctagonShape, blur = false).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

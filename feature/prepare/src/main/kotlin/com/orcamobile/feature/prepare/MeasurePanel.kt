@@ -26,6 +26,7 @@ import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.AssemblyStep
 import com.orcamobile.core.model.FeatureKind
 import com.orcamobile.core.model.MeasuredFeature
@@ -49,7 +50,7 @@ internal fun MeasurePanel(measure: MeasureUiState, onIntent: (MeasureIntent) -> 
                     SegmentedButton(
                         selected = measure.mode == mode,
                         onClick = { onIntent(MeasureIntent.SetMode(mode)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                         icon = {},
                     ) { Text(stringResource(modeLabel(mode)), maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 }

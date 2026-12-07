@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,20 +24,16 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,12 +56,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.CenteredTabs
+import com.orcamobile.core.designsystem.component.FilledTonalButton
 import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
+import com.orcamobile.core.designsystem.component.OutlinedButton
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.Switch
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
 import com.orcamobile.core.model.Heater
@@ -449,7 +449,7 @@ private fun FilamentCard(status: PrinterState) {
         status.filamentSlots.forEach { slot ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val colour = slot.colour?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Color.Gray
-                Box(Modifier.size(20.dp).background(if (slot.loaded) colour else Color.Transparent, CircleShape))
+                Box(Modifier.size(20.dp).background(if (slot.loaded) colour else Color.Transparent, OctagonShape))
                 Text(
                     stringResource(R.string.devices_slot, slot.index + 1) + " · " +
                         (if (slot.loaded) listOfNotNull(slot.type, slot.name).joinToString(" ").ifBlank { stringResource(R.string.devices_slot_loaded) } else stringResource(R.string.devices_slot_empty)),

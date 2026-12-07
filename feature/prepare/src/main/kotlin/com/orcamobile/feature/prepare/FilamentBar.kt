@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -43,6 +42,7 @@ import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.PresetChoices
 import com.orcamobile.core.model.PresetKind
 
@@ -106,8 +106,8 @@ internal fun FilamentSwatch(colour: Color, number: Int, size: Int = 28) {
     Box(
         Modifier
             .size(size.dp)
-            .background(colour, CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            .background(colour, OctagonShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, OctagonShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -153,8 +153,8 @@ private fun FilamentSheet(choices: PresetChoices, index: Int, onIntent: (Prepare
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(colour, CircleShape)
-                            .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                            .background(colour, OctagonShape)
+                            .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, OctagonShape)
                             .clickable { onIntent(PrepareIntent.SetFilamentColour(index, hex)) },
                         contentAlignment = Alignment.Center,
                     ) {

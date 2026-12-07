@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 
@@ -144,7 +144,7 @@ internal fun Dock(
                 Modifier
                     .padding(bottom = 6.dp)
                     .size(width = 36.dp, height = 5.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape),
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), OctagonShape),
             )
             SummaryLine(summary, onSummary, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
         }
@@ -201,7 +201,7 @@ private fun SummaryLine(summary: String, onSummary: (() -> Unit)?, maxLines: Int
     val colour = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier
-            .clip(CircleShape)
+            .clip(OctagonShape)
             .then(if (onSummary != null) Modifier.clickable(role = Role.Button, onClick = onSummary) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

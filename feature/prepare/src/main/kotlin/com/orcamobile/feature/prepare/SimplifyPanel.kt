@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.SimplifyDetail
 import com.orcamobile.core.model.SimplifySettings
 import java.text.NumberFormat
@@ -51,7 +52,7 @@ internal fun SimplifyPanel(
                     SegmentedButton(
                         selected = settings.byRatio == (index == 1),
                         onClick = { set(settings.copy(byRatio = index == 1)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                         icon = {},
                     ) { Text(stringResource(label)) }
                 }

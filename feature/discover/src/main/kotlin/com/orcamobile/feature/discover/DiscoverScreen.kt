@@ -51,7 +51,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,13 +83,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.CenteredTabs
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
-import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.discover.ModelFiles
 import com.orcamobile.core.domain.discover.ModelLinks
@@ -337,7 +337,7 @@ fun DiscoverScreen(
                     exit = scaleOut(OrcaMotion.smooth(), targetScale = 0.6f) + fadeOut(OrcaMotion.snappy()),
                 ) {
                     // The folded bars: which site, and a tap to bring the bars back.
-                    GlassSurface(shape = PillShape, onClick = { expanded = true }) {
+                    GlassSurface(shape = OctagonShape, onClick = { expanded = true }) {
                         Row(
                             Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,

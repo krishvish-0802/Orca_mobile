@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,8 +45,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.BooleanOperation
 import com.orcamobile.core.model.PrimitiveShape
 import com.orcamobile.core.model.VolumeKind
@@ -120,7 +120,7 @@ internal fun PartsTab(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(12.dp).background(kindColor(volume.kind), CircleShape))
+                Box(Modifier.size(12.dp).background(kindColor(volume.kind), OctagonShape))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(volume.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                     Text(stringResource(kindLabel(volume.kind)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -391,7 +391,7 @@ private fun BooleanSheet(
             if (operation != BooleanOperation.UNION) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.prepare_boolean_delete_tool), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(checked = deleteTool, onCheckedChange = { deleteTool = it })
+                    com.orcamobile.core.designsystem.component.Switch(checked = deleteTool, onCheckedChange = { deleteTool = it })
                 }
             }
             Text(

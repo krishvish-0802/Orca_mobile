@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -70,8 +70,6 @@ class FloatingBarState {
 /** The floating tab bar's state, for a page to hide it while it goes full screen. */
 val LocalFloatingBar = staticCompositionLocalOf { FloatingBarState() }
 
-/** The pill shape: fully round ends. */
-val PillShape = RoundedCornerShape(percent = 50)
 
 /**
  * A screen's top bar, iOS style: no slab across the top, just the back button
@@ -126,7 +124,7 @@ private fun GlassCluster(content: @Composable () -> Unit) {
         val w = width + 2 * padding
         val h = height + 2 * padding
         val glass = subcompose("glass") {
-            Box(Modifier.glass(PillShape))
+            Box(Modifier.glass(OctagonShape))
         }.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
         layout(w, h) {
             glass.forEach { it.place(0, 0) }
@@ -152,7 +150,7 @@ fun GlassTabBar(
     modifier: Modifier = Modifier,
     source: GlassSource? = LocalGlassBackdrop.current,
 ) {
-    GlassSurface(modifier = modifier.height(64.dp), shape = PillShape, source = source) {
+    GlassSurface(modifier = modifier.height(64.dp), shape = OctagonShape, source = source) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
             val tabWidth = maxWidth / tabs.size.coerceAtLeast(1)
             val tabPx = with(LocalDensity.current) { tabWidth.toPx() }
@@ -180,7 +178,7 @@ fun GlassTabBar(
                         scaleX = stretch
                         scaleY = 1f / sqrt(stretch)
                     }
-                    .glass(PillShape, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), blur = false),
+                    .glass(OctagonShape, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), blur = false),
             )
             Row(
                 Modifier

@@ -21,7 +21,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,8 +44,10 @@ import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostType
 
@@ -93,7 +94,7 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                         SegmentedButton(
                             selected = byAddress == (index == 1),
                             onClick = { byAddress = index == 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                            shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                             icon = {},
                         ) { Text(stringResource(label), maxLines = 1) }
                     }

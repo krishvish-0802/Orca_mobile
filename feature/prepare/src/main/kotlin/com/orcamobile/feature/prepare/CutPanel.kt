@@ -14,7 +14,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,8 +23,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.Switch
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.ConnectorProblem
 import com.orcamobile.core.model.CutConnector
 import com.orcamobile.core.model.CutConnectorShape
@@ -56,7 +57,7 @@ internal fun CutPanel(cut: CutUiState, objectName: String, onIntent: (CutIntent)
                     SegmentedButton(
                         selected = request.mode == mode,
                         onClick = { onIntent(CutIntent.SetMode(mode)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                         icon = {},
                     ) {
                         Text(stringResource(if (mode == CutMode.PLANAR) R.string.prepare_cut_planar else R.string.prepare_cut_dovetail))

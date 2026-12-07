@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.orcamobile.core.designsystem.component.ValueWheel
 import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.Facets
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.MeshToolsJson
 import com.orcamobile.core.engine.NativePreviewRegistry
@@ -627,7 +628,7 @@ fun PlateViewport(
             // One wheel for the text, turning it or sizing it: the switch above says which.
             Column(wheelModifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextWheelSwitch(sizing = sizing, onSizing = { sizing = it })
-                GlassSurface(shape = RoundedCornerShape(28.dp), blur = false, modifier = Modifier.fillMaxWidth()) {
+                GlassSurface(shape = Facets.ExtraLarge, blur = false, modifier = Modifier.fillMaxWidth()) {
                     // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
                     key(sizing) {
                         if (sizing) {
@@ -982,12 +983,12 @@ private const val TOWER_REACH_MM = 3.0
 /** Which the text's wheel does: turn (↻) or size (⇕), side by side on a glass pill. */
 @Composable
 private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    GlassSurface(shape = RoundedCornerShape(28.dp), blur = false, modifier = modifier) {
+    GlassSurface(shape = OctagonShape, blur = false, modifier = modifier) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((size, symbol, label) in listOf(Triple(false, "↻", "Turn"), Triple(true, "⇕", "Size"))) {
                 val chosen = sizing == size
                 GlassSurface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = OctagonShape,
                     blur = false,
                     tint = if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
                     onClick = { onSizing(size) },

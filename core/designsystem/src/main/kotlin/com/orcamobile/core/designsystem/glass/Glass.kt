@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -32,6 +31,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlin.math.PI
 import kotlin.math.cos
@@ -88,33 +89,48 @@ fun GlassBackdrop(modifier: Modifier = Modifier, seed: Int = 0, content: @Compos
 }
 
 /**
- * Three large blurred blobs of the theme's colours over its background. Still,
- * not animated: a backdrop that never stops moving would keep the screen
- * redrawing (and the battery draining) while nothing happens.
+ * Three large faceted crystals of the theme's colours over its background:
+ * octagons, each turned its own way, glowing from the middle out to a faint
+ * cut edge, so the glass above frosts something angular, as the app is.
+ * Still, not animated: a backdrop that never stops moving would keep the
+ * screen redrawing (and the battery draining) while nothing happens.
  */
 @Composable
 fun AmbientBackground(modifier: Modifier = Modifier, seed: Int = 0) {
     val colors = MaterialTheme.colorScheme
     val strength = if (colors.isDark) 0.34f else 0.5f
-    val blobs = listOf(colors.primaryContainer, colors.tertiaryContainer, colors.secondaryContainer)
+    val crystals = listOf(colors.primaryContainer, colors.tertiaryContainer, colors.secondaryContainer)
     val turn = (seed % 360) * (PI / 180).toFloat()
     Canvas(modifier) {
         drawRect(colors.background)
         val anchors = listOf(Offset(0.15f, 0.12f), Offset(0.9f, 0.45f), Offset(0.25f, 0.9f))
-        blobs.forEachIndexed { index, colour ->
+        crystals.forEachIndexed { index, colour ->
             val angle = turn + index * 2.1f
             val centre = Offset(
                 size.width * (anchors[index].x + 0.1f * cos(angle)),
                 size.height * (anchors[index].y + 0.06f * sin(angle * 1.3f)),
             )
-            val radius = size.maxDimension * (0.55f + 0.05f * sin(angle))
-            drawCircle(
-                Brush.radialGradient(listOf(colour.copy(alpha = strength), colour.copy(alpha = 0f)), center = centre, radius = radius),
-                radius = radius,
-                center = centre,
+            val radius = size.maxDimension * (0.5f + 0.05f * sin(angle))
+            drawPath(
+                octagon(centre, radius, spin = angle * 0.4f),
+                Brush.radialGradient(
+                    listOf(colour.copy(alpha = strength), colour.copy(alpha = strength * 0.45f), colour.copy(alpha = strength * 0.12f)),
+                    center = centre,
+                    radius = radius,
+                ),
             )
         }
     }
+}
+
+/** A regular octagon around [centre], [radius] to its corners, turned by [spin] radians. */
+private fun octagon(centre: Offset, radius: Float, spin: Float): Path = Path().apply {
+    for (corner in 0 until 8) {
+        val at = spin + corner * (PI / 4).toFloat() + (PI / 8).toFloat()
+        val point = Offset(centre.x + radius * cos(at), centre.y + radius * sin(at))
+        if (corner == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+    }
+    close()
 }
 
 /**
@@ -244,7 +260,7 @@ fun GlassIconButton(
 ) {
     GlassSurface(
         modifier = modifier.size(size),
-        shape = CircleShape,
+        shape = OctagonShape,
         onClick = onClick,
         enabled = enabled,
         tint = tint,

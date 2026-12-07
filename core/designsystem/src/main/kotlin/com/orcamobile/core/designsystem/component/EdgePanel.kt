@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -133,7 +133,7 @@ fun EdgePanel(
                         .align(Alignment.CenterStart)
                         .padding(start = 4.dp)
                         .size(width = 5.dp, height = 56.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), RoundedCornerShape(3.dp)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), CutCornerShape(2.dp)),
                 )
             }
         }
@@ -158,7 +158,7 @@ fun EdgePanel(
                         scaleX = progress.value.coerceAtLeast(1f)
                     }
                     .glass(
-                        RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+                        CutCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                         tint = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.7f else 0.74f),
                         source = behind,
                     ),

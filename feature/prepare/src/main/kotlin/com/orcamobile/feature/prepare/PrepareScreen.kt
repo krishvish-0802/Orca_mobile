@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -60,9 +59,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +101,8 @@ import com.orcamobile.core.designsystem.component.DropdownField
 import com.orcamobile.core.designsystem.component.EdgePanel
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.Switch
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
@@ -116,6 +115,7 @@ import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.layout.PlateSplit
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.FilamentMatching
@@ -1135,7 +1135,7 @@ private fun PlateModeToggle(showingPreview: Boolean, onShowPreview: (Boolean) ->
             SegmentedButton(
                 selected = showingPreview == (index == 1),
                 onClick = { onShowPreview(index == 1) },
-                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                shape = SegmentedButtonDefaults.itemShape(index, labels.size, baseShape = OctagonShape),
             ) { Text(stringResource(label)) }
         }
     }
@@ -1464,8 +1464,8 @@ private fun slotLabel(loaded: List<FilamentSlotState>, slot: FilamentSlotState):
 private fun SlotDot(slot: FilamentSlotState) {
     Box(
         Modifier.padding(end = 6.dp).size(14.dp)
-            .background(slot.colour?.let(::parseFilamentColour) ?: Color.Gray, CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            .background(slot.colour?.let(::parseFilamentColour) ?: Color.Gray, OctagonShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, OctagonShape),
     )
 }
 

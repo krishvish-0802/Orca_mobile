@@ -32,8 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.glass.GlassSurface
-import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.glass.pressBounce
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 
 /** The screen's main action: a solid pill in the accent colour, lit from above; it presses in with a bounce. */
@@ -55,7 +55,7 @@ fun PrimaryPillButton(
             .heightIn(min = 52.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .pressBounce(interaction)
-            .clip(PillShape)
+            .clip(OctagonShape)
             .background(Brush.verticalGradient(listOf(lit, accent)))
             .drawWithContent {
                 drawContent()
@@ -81,7 +81,7 @@ fun TonalPillButton(
 ) {
     GlassSurface(
         modifier = modifier.heightIn(min = 52.dp).alpha(if (enabled) 1f else 0.4f),
-        shape = PillShape,
+        shape = OctagonShape,
         onClick = onClick,
         enabled = enabled,
         contentAlignment = Alignment.Center,

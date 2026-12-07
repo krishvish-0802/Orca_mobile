@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.ValueWheel
 import com.orcamobile.core.designsystem.glass.GlassSurface
-import com.orcamobile.core.designsystem.glass.PillShape
+import com.orcamobile.core.designsystem.theme.Facets
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.InstanceTransform
@@ -55,7 +55,7 @@ internal fun TransformWheel(
         OrcaMotion.smooth(),
         label = "axis",
     )
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(28.dp), blur = false) {
+    GlassSurface(modifier = modifier, shape = Facets.ExtraLarge, blur = false) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -66,11 +66,11 @@ internal fun TransformWheel(
                     val colour = if (choice < 0) MaterialTheme.colorScheme.primary else axisColours[choice]
                     val chosen = choice == axis
                     GlassSurface(
-                        shape = PillShape,
+                        shape = OctagonShape,
                         blur = false,
                         tint = if (chosen) colour.copy(alpha = 0.22f) else Color.Transparent,
                         onClick = { if (rotating) rotateAxis = choice else scaleAxis = choice },
-                        modifier = if (chosen) Modifier.border(1.5.dp, colour, PillShape) else Modifier,
+                        modifier = if (chosen) Modifier.border(1.5.dp, colour, OctagonShape) else Modifier,
                     ) {
                         Text(
                             if (choice < 0) "All" else AXIS_LETTERS[choice],

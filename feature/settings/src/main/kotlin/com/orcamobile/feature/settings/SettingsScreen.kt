@@ -48,9 +48,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -79,8 +77,11 @@ import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
+import com.orcamobile.core.designsystem.component.Switch
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.OptionMode
 import com.orcamobile.core.model.OptionType
 import com.orcamobile.core.model.PresetKind
@@ -319,7 +320,7 @@ private fun TabsHeader(state: SettingsUiState, onIntent: (SettingsIntent) -> Uni
                     SegmentedButton(
                         selected = state.kind == kind,
                         onClick = { onIntent(SettingsIntent.SelectKind(kind)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, state.kinds.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, state.kinds.size, baseShape = OctagonShape),
                     ) {
                         Text(stringResource(kindLabel(kind)) + if (changed > 0) " · $changed" else "", maxLines = 1)
                     }
@@ -352,7 +353,7 @@ private fun TabsHeader(state: SettingsUiState, onIntent: (SettingsIntent) -> Uni
                 SegmentedButton(
                     selected = state.mode == mode,
                     onClick = { onIntent(SettingsIntent.SetMode(mode)) },
-                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                     icon = {},
                 ) { Text(stringResource(modeLabel(mode)), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             }
