@@ -3,9 +3,12 @@ package com.orcamobile.feature.home
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,12 +16,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -72,8 +78,10 @@ import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
 import com.orcamobile.core.designsystem.glass.PillShape
 import com.orcamobile.core.designsystem.glass.ProgressiveFrost
+import com.orcamobile.core.designsystem.glass.bleed
 import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
+import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.designsystem.theme.OrcaTheme
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.ChosenPrinter
@@ -84,7 +92,7 @@ import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.viewport.PlateViewport
 import kotlinx.coroutines.delay
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeRoute(
@@ -155,6 +163,21 @@ fun HomeScreen(
         // Where the options start (their top, or their left on a phone on its side): the plate is
         // clear above (or left of) it, frosted gradually below.
         var edge by remember { mutableFloatStateOf(Float.NaN) }
+        val haptics = rememberHaptics()
+        val density = LocalDensity.current
+        val currentOpen by rememberUpdatedState(onOpenEmptyPlate)
+        // Pulling the options down opens the plate: past [PULL_TO_OPEN] (or flung), on letting go.
+        var pull by remember { mutableFloatStateOf(0f) }
+        var armed by remember { mutableStateOf(false) }
+        val openAt = with(density) { PULL_TO_OPEN.toPx() }
+        val pullState = rememberDraggableState { delta ->
+            pull = (pull + delta * PULL_RESISTANCE).coerceAtLeast(0f)
+            val past = pull >= openAt
+            if (past != armed) {
+                armed = past
+                if (past) haptics.detent(true) else haptics.tick()
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight
             if (ready) HomePlate(state, onOpenEmptyPlate, edge, wide, Modifier.fillMaxSize())
@@ -193,12 +216,30 @@ fun HomeScreen(
                     content = options,
                 )
             } else {
-                // Upright: the options in the lower half, the plate clear above.
+                // Upright: the options in the lower half, the plate clear above. They follow a pull
+                // down (the edge stays put: it's measured outside the move).
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .onGloballyPositioned { edge = it.boundsInRoot().top }
+                        .draggable(
+                            pullState,
+                            Orientation.Vertical,
+                            enabled = ready,
+                            onDragStopped = { velocity ->
+                                if (armed || velocity > FLING_TO_OPEN) {
+                                    haptics.snap()
+                                    currentOpen()
+                                }
+                                armed = false
+                                animate(pull, 0f, animationSpec = OrcaMotion.bouncy()) { value, _ -> pull = value }
+                            },
+                        )
+                        .graphicsLayer {
+                            translationY = pull
+                            alpha = 1f - (pull / (openAt * 2f)).coerceIn(0f, 0.6f)
+                        }
                         .then(inset),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = options,
@@ -491,66 +532,73 @@ private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide:
     val haptics = rememberHaptics()
     val currentOpen by rememberUpdatedState(onOpen)
     val density = LocalDensity.current
-    val swipe = with(density) { 64.dp.toPx() }
     val dark = state.darkBuildArea && isSystemInDarkTheme()
-    // A picture of the plate for the frost, once it has drawn.
-    var request by remember { mutableIntStateOf(0) }
-    var still by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(state.bed, dark, wide) {
-        delay(PLATE_SETTLE_MILLIS)
-        request++
-    }
+    val statusBar = WindowInsets.statusBars.getTop(density).toFloat()
     var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
-        PlateViewport(
-            bed = state.bed,
-            project = null,
-            darkScene = dark,
-            snapshotRequest = request,
-            snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
-            onSnapshot = { still = it },
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (!edge.isNaN()) {
-            val feather = 180.dp
-            val local = if (wide) edge - origin.x else edge - origin.y
-            ProgressiveFrost(
-                still = still,
-                clearUntil = local - with(density) { (feather - 24.dp).toPx() },
-                feather = feather,
-                across = wide,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Over the clear part only, so the camera stays put: a tap, or a swipe down, opens it.
-            val clear = with(density) { (local - with(density) { 24.dp.toPx() }).coerceAtLeast(0f).toDp() }
-            Box(
-                (if (wide) Modifier.fillMaxHeight().width(clear) else Modifier.fillMaxWidth().height(clear))
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            var moved = Offset.Zero
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                moved = change.position - down.position
-                                if (!change.pressed) break
-                            }
-                            val tapped = moved.getDistance() < viewConfiguration.touchSlop
-                            val swipedDown = moved.y > swipe && abs(moved.y) > abs(moved.x)
-                            if (tapped || swipedDown) {
-                                haptics.snap()
-                                currentOpen()
-                            }
-                        }
-                    },
-            )
+    BoxWithConstraints(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
+        // Laid out once the options are, so the view is made at its size once.
+        if (edge.isNaN()) return@BoxWithConstraints
+        val local = if (wide) edge - origin.x else edge - origin.y
+        val length = with(density) { if (wide) maxWidth.toPx() else maxHeight.toPx() }
+        // The plate is centred in the view, so the view reaches past the top (or the left) far enough
+        // that its centre is the clear part's: between the status bar and the options.
+        val near = if (wide) 0f else statusBar
+        val reach = (length - near - local).coerceAtLeast(0f).roundToInt()
+        val reachDp = with(density) { reach.toDp() }
+        key(reach, wide) {
+            // A picture of the plate for the frost, once it has drawn.
+            var request by remember { mutableIntStateOf(0) }
+            var still by remember { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(state.bed, dark) {
+                delay(PLATE_SETTLE_MILLIS)
+                request++
+            }
+            Box(Modifier.fillMaxSize().bleed(top = if (wide) 0.dp else reachDp, start = if (wide) reachDp else 0.dp)) {
+                PlateViewport(
+                    bed = state.bed,
+                    project = null,
+                    darkScene = dark,
+                    snapshotRequest = request,
+                    snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
+                    onSnapshot = { still = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                ProgressiveFrost(
+                    still = still,
+                    clearUntil = reach + local - with(density) { FROST_LEAD.toPx() },
+                    feather = FROST_FEATHER,
+                    across = wide,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+        // Over the clear part only, so the camera stays put: a tap opens it.
+        val clear = with(density) { local.coerceAtLeast(0f).toDp() }
+        Box(
+            (if (wide) Modifier.fillMaxHeight().width(clear) else Modifier.fillMaxWidth().height(clear))
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        haptics.snap()
+                        currentOpen()
+                    }
+                },
+        )
     }
 }
+
+/** How far before the options the frost starts to come on, and over how much it comes fully on. */
+private val FROST_LEAD = 72.dp
+private val FROST_FEATHER = 128.dp
+
+/** How far the options are pulled down to open the plate, how much they give, and a fling that opens it too. */
+private val PULL_TO_OPEN = 88.dp
+private const val PULL_RESISTANCE = 0.6f
+private const val FLING_TO_OPEN = 1800f
 
 /** How long after the plate is shown it's pictured for its frost (it has drawn by then). */
 private const val PLATE_SETTLE_MILLIS = 400L
 
-/** Says what the plate behind does: tap or swipe up for an empty one. */
+/** Says what the plate behind does: tap it, or pull the options down, for an empty one. */
 @Composable
 private fun EmptyPlateHint(modifier: Modifier = Modifier) {
     Row(
@@ -558,7 +606,7 @@ private fun EmptyPlateHint(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(stringResource(R.string.home_empty_plate_hint), style = MaterialTheme.typography.labelMedium)
     }
 }

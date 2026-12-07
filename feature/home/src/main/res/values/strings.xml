@@ -42,7 +42,7 @@
         <item quantity="one">%1$d printer</item>
         <item quantity="other">%1$d printers</item>
     </plurals>
-    <string name="home_empty_plate_hint">Tap the plate or swipe down to start building</string>
+    <string name="home_empty_plate_hint">Tap the plate or pull this down to start building</string>
     <string name="home_settings_short">Settings</string>
     <string name="home_calibrate">Calibrate</string>
     <string name="home_setup">Setup</string>

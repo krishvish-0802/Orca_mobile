@@ -72,12 +72,13 @@ fun ProgressiveFrost(
  * Lays this out past its parent's edges by the given amounts (drawing there
  * too): a plate reaching under a top bar or a dock, so nothing cuts it off.
  */
-fun Modifier.bleed(top: Dp = 0.dp, bottom: Dp = 0.dp, end: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+fun Modifier.bleed(top: Dp = 0.dp, bottom: Dp = 0.dp, end: Dp = 0.dp, start: Dp = 0.dp): Modifier = layout { measurable, constraints ->
     val up = top.roundToPx()
     val down = bottom.roundToPx()
     val right = end.roundToPx()
-    val width = constraints.maxWidth + right
+    val left = start.roundToPx()
+    val width = constraints.maxWidth + left + right
     val height = constraints.maxHeight + up + down
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = height, maxHeight = height))
-    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -up) }
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-left, -up) }
 }
