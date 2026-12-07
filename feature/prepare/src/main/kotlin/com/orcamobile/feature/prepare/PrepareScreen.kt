@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -89,16 +92,20 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.Button
 import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.DropdownField
 import com.orcamobile.core.designsystem.component.EdgePanel
+import com.orcamobile.core.designsystem.component.FilledTonalButton
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.Switch
@@ -431,6 +438,17 @@ private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.prepare_project_menu))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (state.plates.size > 1) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.prepare_slice_all)) },
+                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate && state.slice !is SliceUiState.Running,
+                    onClick = {
+                        open = false
+                        onIntent(PrepareIntent.SliceAll)
+                    },
+                )
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.prepare_project_save)) },
                 enabled = state.project != null && !state.saving,
@@ -575,16 +593,25 @@ fun PrepareScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                // Back and the print settings at the left (the settings panel opens from that side),
+                // slicing's next step and the menu at the right: the sides weigh about the same.
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.prepare_back))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.prepare_back))
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            BadgedBox(badge = { if (state.changedSettings > 0) Badge { Text(state.changedSettings.toString()) } }) {
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.prepare_settings))
+                            }
+                        }
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        BadgedBox(badge = { if (state.changedSettings > 0) Badge { Text(state.changedSettings.toString()) } }) {
-                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.prepare_settings))
-                        }
+                    // Slicing's next step at the top right: slice, cancel (with its progress), send.
+                    if (state.project != null) {
+                        SliceAction(state, onIntent, onSend = { sending = true })
+                        Spacer(Modifier.width(4.dp))
                     }
                     ProjectMenu(state, onIntent)
                 },
@@ -592,7 +619,7 @@ fun PrepareScreen(
         },
     ) { padding ->
         // The plate gets the screen; the dock floats over its bottom, folded to a slim bar
-        // (presets at a glance and the slice button) until pulled up or tapped open.
+        // (presets at a glance, how slicing went) until pulled up or tapped open.
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
@@ -864,7 +891,7 @@ fun PrepareScreen(
                     Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height }
                         .onGloballyPositioned { dockEdge = it.boundsInRoot().top }
                 },
-                bar = { SliceBar(state, onIntent, onDetails = { sliceDetails = true }, onSend = { sending = true }) },
+                bar = { SliceStatus(state, onDetails = { sliceDetails = true }) },
             ) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (empty && wide) EmptyPlateCard(onIntent, Modifier.align(Alignment.CenterHorizontally))
@@ -983,96 +1010,111 @@ private const val FROST_SETTLE_MILLIS = 150L
 
 
 /**
- * Slicing in one line: what there is to know (tap it for the details) and the
- * next step: slice, cancel, or send what was sliced.
+ * Slicing's next step, at the top right: Slice; while slicing, its progress
+ * (a tap cancels); once sliced, Send. Each swaps in with a springy pop.
  */
 @Composable
-private fun SliceBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onDetails: () -> Unit, onSend: () -> Unit) {
+private fun SliceAction(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onSend: () -> Unit) {
     val slice = state.slice
-    val running = slice is SliceUiState.Running
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (slice is SliceUiState.Running) {
-            LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val (headline, detail) = sliceSummary(state)
-            val failed = slice is SliceUiState.Failed
-            val hasDetails = slice is SliceUiState.Done || (failed && (slice as SliceUiState.Failed).details.isNotEmpty())
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(enabled = hasDetails, onClick = onDetails)
-                    .padding(vertical = 4.dp, horizontal = 4.dp),
-            ) {
-                Text(
-                    headline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                detail?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (slice is SliceUiState.Done && slice.warnings.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+    val step = when (slice) {
+        is SliceUiState.Running -> SliceStep.CANCEL
+        is SliceUiState.Done -> SliceStep.SEND
+        else -> SliceStep.SLICE
+    }
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            (fadeIn(OrcaMotion.smooth()) + scaleIn(OrcaMotion.bouncy(), initialScale = 0.8f)) togetherWith
+                (fadeOut(OrcaMotion.snappy()) + scaleOut(OrcaMotion.snappy(), targetScale = 0.9f)) using
+                SizeTransform(clip = false) { _, _ -> OrcaMotion.bouncy() }
+        },
+        contentAlignment = Alignment.CenterEnd,
+        label = "sliceStep",
+    ) { shown ->
+        val padding = PaddingValues(horizontal = 18.dp)
+        when (shown) {
+            SliceStep.SLICE -> Button(
+                onClick = { onIntent(PrepareIntent.Slice) },
+                enabled = state.instancesOn(state.currentPlate) > 0,
+                contentPadding = padding,
+                modifier = Modifier.height(SLICE_ACTION_HEIGHT),
+            ) { Text(stringResource(R.string.prepare_slice_short)) }
+            SliceStep.CANCEL -> {
+                val percent = (slice as? SliceUiState.Running)?.percent?.coerceIn(0, 100) ?: 0
+                val cancel = stringResource(R.string.prepare_slice_cancel)
+                FilledTonalButton(
+                    onClick = { onIntent(PrepareIntent.CancelSlice) },
+                    contentPadding = PaddingValues(start = 12.dp, end = 14.dp),
+                    modifier = Modifier.height(SLICE_ACTION_HEIGHT).semantics { contentDescription = cancel },
+                ) {
+                    CircularProgressIndicator(progress = { percent / 100f }, modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("$percent%", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
-            // The next step swaps in with a springy pop: slice, cancel, send.
-            val step = when {
-                running -> SliceStep.CANCEL
-                slice is SliceUiState.Done -> SliceStep.SEND
-                else -> SliceStep.SLICE
-            }
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    (fadeIn(OrcaMotion.smooth()) + scaleIn(OrcaMotion.bouncy(), initialScale = 0.8f)) togetherWith
-                        (fadeOut(OrcaMotion.snappy()) + scaleOut(OrcaMotion.snappy(), targetScale = 0.9f)) using
-                        SizeTransform(clip = false) { _, _ -> OrcaMotion.bouncy() }
-                },
-                label = "sliceStep",
-            ) { shown ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (shown) {
-                        SliceStep.CANCEL -> TonalPillButton(text = stringResource(R.string.prepare_slice_cancel), onClick = { onIntent(PrepareIntent.CancelSlice) })
-                        SliceStep.SEND -> PrimaryPillButton(text = stringResource(R.string.prepare_send), onClick = onSend)
-                        SliceStep.SLICE -> {
-                            if (state.plates.size > 1) {
-                                TonalPillButton(
-                                    text = stringResource(R.string.prepare_slice_all),
-                                    onClick = { onIntent(PrepareIntent.SliceAll) },
-                                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
-                                )
-                            }
-                            PrimaryPillButton(
-                                text = stringResource(R.string.prepare_slice_short),
-                                onClick = { onIntent(PrepareIntent.Slice) },
-                                enabled = state.project != null && state.instancesOn(state.currentPlate) > 0,
-                            )
-                        }
-                    }
-                }
+            SliceStep.SEND -> Button(onClick = onSend, contentPadding = padding, modifier = Modifier.height(SLICE_ACTION_HEIGHT)) {
+                Text(stringResource(R.string.prepare_send))
             }
         }
     }
 }
 
-/** The slice bar's next step. */
+/** Slicing's next step. */
 private enum class SliceStep { SLICE, CANCEL, SEND }
 
-/** The slice bar's line and, under it, the smaller one (or none). */
+/** The slice button's height: it sits among the top bar's icon buttons. */
+private val SLICE_ACTION_HEIGHT = 44.dp
+
+/**
+ * How slicing is going, at the dock's foot: its progress, what it came to (a
+ * tap shows the details and what to check) or why it failed. Nothing until
+ * something is sliced.
+ */
+@Composable
+private fun SliceStatus(state: PrepareUiState, onDetails: () -> Unit) {
+    val slice = state.slice
+    if (slice is SliceUiState.Idle && state.presets != null) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (slice is SliceUiState.Running) {
+            LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        val (headline, detail) = sliceSummary(state)
+        val failed = slice is SliceUiState.Failed
+        val hasDetails = slice is SliceUiState.Done || (failed && (slice as SliceUiState.Failed).details.isNotEmpty())
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .clickable(enabled = hasDetails, onClick = onDetails)
+                .padding(vertical = 4.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                headline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            detail?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (slice is SliceUiState.Done && slice.warnings.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The slice status's line and, under it, the smaller one (or none). */
 @Composable
 private fun sliceSummary(state: PrepareUiState): Pair<String, String?> = when (val slice = state.slice) {
-    SliceUiState.Idle -> when {
-        state.presets == null -> stringResource(R.string.prepare_slice_no_presets_short) to null
-        else -> state.project?.let { project ->
-            stringResource(R.string.prepare_model_info, project.objects.size, project.objects.sumOf { it.triangles }) to null
-        } ?: ("" to null)
-    }
+    SliceUiState.Idle -> (if (state.presets == null) stringResource(R.string.prepare_slice_no_presets_short) else "") to null
     is SliceUiState.Running -> {
         val all = state.slicingAll
         (if (all == null) "${slice.percent}% · ${slice.message}" else stringResource(R.string.prepare_slice_plate_of, all.first, all.second, slice.percent, slice.message)) to null

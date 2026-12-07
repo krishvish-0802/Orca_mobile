@@ -328,7 +328,6 @@
     </plurals>
     <string name="prepare_copies_fill">Fill the bed</string>
     <string name="prepare_copies_fill_hint">Adds as many copies as fit in the free space. Other objects stay where they are.</string>
-    <string name="prepare_model_info">%1$d object(s), %2$d triangles</string>
     <string name="prepare_slice_cancel">Cancel</string>
     <string name="prepare_slice_canceled">Slicing canceled.</string>
     <string name="prepare_stats_time">Estimated print time: %1$d h %2$02d min</string>
