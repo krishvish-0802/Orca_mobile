@@ -49,7 +49,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -182,7 +188,16 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                 val online = status.link == PrinterLink.Online
                 when (tab) {
                     PrinterTab.PRINT -> {
-                        if (abilities.camera) CameraCard(state.camera, enabled = online) { onIntent(PrinterIntent.ToggleCamera) }
+                        if (abilities.camera) {
+                            CameraCard(
+                                camera = state.camera,
+                                enabled = online,
+                                // The chamber light by the picture, to see what's printing.
+                                light = if (abilities.light) status.lightOn == true else null,
+                                onLight = { onIntent(PrinterIntent.SetLight(it)) },
+                                onToggle = { onIntent(PrinterIntent.ToggleCamera) },
+                            )
+                        }
                         JobCard(status, abilities, state.watching, onIntent)
                         listOfNotNull(status.model, status.firmware?.let { stringResource(R.string.devices_firmware, it) }).takeIf { it.isNotEmpty() }?.let {
                             Text(
@@ -216,8 +231,13 @@ private enum class PrinterTab(@StringRes val label: Int) {
     CONSOLE(R.string.devices_tab_console),
 }
 
+/**
+ * The printer's camera: shown on request, its picture fading out at its edges
+ * into the card (no frame), with the chamber light's switch beside the
+ * button that hides it. [light]: whether the light is on (null: no light).
+ */
 @Composable
-private fun CameraCard(camera: CameraUi, enabled: Boolean, onToggle: () -> Unit) {
+private fun CameraCard(camera: CameraUi, enabled: Boolean, light: Boolean?, onLight: (Boolean) -> Unit, onToggle: () -> Unit) {
     StatusCard(title = stringResource(R.string.devices_camera)) {
         when (camera) {
             CameraUi.Off -> OutlinedButton(onClick = onToggle, enabled = enabled) { Text(stringResource(R.string.devices_camera_show)) }
@@ -228,17 +248,51 @@ private fun CameraCard(camera: CameraUi, enabled: Boolean, onToggle: () -> Unit)
             }
             is CameraUi.Showing -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, MaterialTheme.shapes.medium),
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .featheredEdges(CAMERA_FEATHER)
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     val frame = camera.frame
                     if (frame == null) CircularProgressIndicator() else Image(frame, contentDescription = stringResource(R.string.devices_camera), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                 }
-                TextButton(onClick = onToggle) { Text(stringResource(R.string.devices_camera_hide)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggle) { Text(stringResource(R.string.devices_camera_hide)) }
+                    Spacer(Modifier.weight(1f))
+                    if (light != null) {
+                        Text(stringResource(R.string.devices_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 10.dp))
+                        Switch(checked = light, onCheckedChange = onLight, enabled = enabled)
+                    }
+                }
             }
         }
     }
 }
+
+/**
+ * Fades what's drawn out to transparent over [feather] at every edge, so a
+ * picture melts into what's around it instead of ending on a hard line.
+ */
+private fun Modifier.featheredEdges(feather: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val across = (feather.toPx() / size.width).coerceIn(0f, 0.5f)
+        val down = (feather.toPx() / size.height).coerceIn(0f, 0.5f)
+        drawRect(
+            Brush.horizontalGradient(0f to Color.Transparent, across to Color.Black, 1f - across to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, down to Color.Black, 1f - down to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+/** How far the camera's picture fades out at its edges. */
+private val CAMERA_FEATHER = 28.dp
 
 @Composable
 private fun JobCard(status: PrinterState, abilities: PrinterAbilities, watching: Boolean, onIntent: (PrinterIntent) -> Unit) {
