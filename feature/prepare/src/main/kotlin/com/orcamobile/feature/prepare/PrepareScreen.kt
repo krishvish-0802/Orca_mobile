@@ -609,8 +609,11 @@ fun PrepareScreen(
         var peek by remember { mutableIntStateOf(0) }
         var docked by remember { mutableIntStateOf(0) }
         val peekDp = with(LocalDensity.current) { peek.toDp() }
-        // What the opened dock covers of the plate's foot: the toolbar and wheels rise above it.
-        val footInset = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
+        // What the opened dock covers of the plate's foot (an empty plate's choices rise above it).
+        val dockCover = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
+        // Upright, the plate's controls (toolbar, wheels, handle modes) keep to the upper half, open
+        // dock or not: nothing overlaps; the plate centres above them.
+        val footInset = if (wide) 0.dp else (dockMax - peekDp).coerceAtLeast(0.dp)
         // The plate reaches under the top bar and under the dock: no edge cuts it off; the
         // dock stands on frost that comes on gradually above it.
         val topBleed = topPad
@@ -621,7 +624,7 @@ fun PrepareScreen(
         // start padding): under the top bar, down to the middle (upright) or right of the dock.
         val focus = with(density) {
             val left = if (wide) (screenWidth * (1f - PlateSplit.WIDE)).toPx() else 0f
-            val bottom = if (wide) (screenHeight - bottomPad).toPx() else (screenHeight * PlateSplit.UPRIGHT).toPx()
+            val bottom = if (wide) (screenHeight - bottomPad - TOOLBAR_ROOM).toPx() else (screenHeight * PlateSplit.UPRIGHT - TOOLBAR_ROOM).toPx()
             Rect(left, topPad.toPx(), screenWidth.toPx(), bottom).translate(-startPad.toPx(), 0f)
         }
         val dark = state.darkBuildArea && isSystemInDarkTheme()
@@ -748,7 +751,7 @@ fun PrepareScreen(
                         onIntent,
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = footInset)
+                            .padding(bottom = dockCover)
                             .onGloballyPositioned { cardEdge = it.boundsInRoot().top },
                     )
                 }
@@ -783,7 +786,8 @@ fun PrepareScreen(
                     HandleModePicker(
                         mode = state.handleMode,
                         onMode = { onIntent(PrepareIntent.SetHandleMode(it)) },
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
+                        // Centred on the plate's part, beside it (upright, above the split).
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp, bottom = footInset),
                     )
                 }
                 if (state.project != null && preview == null && (state.meshTool == null || state.meshTool == MeshTool.EMBOSS)) {
@@ -815,7 +819,7 @@ fun PrepareScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 88.dp)
+                            .padding(bottom = 88.dp + footInset)
                             .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -922,6 +926,9 @@ fun PrepareScreen(
         }
     }
 }
+
+/** Kept for the plate's toolbar at the foot of its part of the screen: the plate centres above it. */
+private val TOOLBAR_ROOM = 88.dp
 
 /** How long after a change the plate is pictured for its frost (it has drawn by then). */
 private const val FROST_SETTLE_MILLIS = 150L

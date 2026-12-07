@@ -260,19 +260,19 @@ struct Viewport::Impl {
 
     void frame_scene_locked()
     {
-        const Eigen::AlignedBox3f parts_box = parts_box_locked();
-        if (has_toolpaths) {
-            camera.frame((toolpaths_min + toolpaths_max) * 0.5f, (toolpaths_max - toolpaths_min).norm() * 0.5f);
-        } else if (!parts_box.isEmpty()) {
-            camera.frame(parts_box.center(), parts_box.diagonal().norm() * 0.5f);
-        } else if (has_bed) {
-            const Eigen::Vector3f center((bed_geometry.min_x + bed_geometry.max_x) * 0.5f,
-                                         (bed_geometry.min_y + bed_geometry.max_y) * 0.5f, 0.0f);
-            const float radius = 0.5f * std::hypot(bed_geometry.max_x - bed_geometry.min_x,
-                                                   bed_geometry.max_y - bed_geometry.min_y);
-            camera.frame(center, radius);
+        // The whole plate, and whatever stands on it or off it: zooming in is the user's to do.
+        Eigen::AlignedBox3f box = parts_box_locked();
+        if (has_bed) {
+            box.extend(Eigen::Vector3f(bed_geometry.min_x, bed_geometry.min_y, 0.0f));
+            box.extend(Eigen::Vector3f(bed_geometry.max_x, bed_geometry.max_y, 0.0f));
         }
-        framed = has_toolpaths || !parts_box.isEmpty() || has_bed;
+        if (has_toolpaths) {
+            box.extend(toolpaths_min);
+            box.extend(toolpaths_max);
+        }
+        if (!box.isEmpty())
+            camera.frame(box.center(), box.diagonal().norm() * 0.5f);
+        framed = !box.isEmpty();
     }
 
     // GL thread: vertex arrays for exactly the meshes the parts use.

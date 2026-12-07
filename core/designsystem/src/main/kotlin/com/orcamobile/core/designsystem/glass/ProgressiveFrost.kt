@@ -40,7 +40,9 @@ fun ProgressiveFrost(
     reverse: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val tint = colors.surface.copy(alpha = if (colors.isDark) 0.5f else 0.55f)
+    // Mostly the surface: an even pane whatever lies behind (a dark plate, a light sky), the plate
+    // only showing through as a soft glow.
+    val tint = colors.surface.copy(alpha = if (colors.isDark) 0.72f else 0.8f)
     Box(
         modifier
             // Drawn apart, so the mask below takes it away by degrees.
