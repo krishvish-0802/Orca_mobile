@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -64,8 +69,10 @@ import com.orcamobile.core.designsystem.component.OutlinedButton
 import com.orcamobile.core.designsystem.component.StatusCard
 import com.orcamobile.core.designsystem.component.Switch
 import com.orcamobile.core.designsystem.component.TextButton
+import com.orcamobile.core.designsystem.component.groupItemShape
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
@@ -157,7 +164,17 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                     onSelect = { chosen = tabs[it] },
                 )
             }
-            FitColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            // The files and the print history can run to hundreds of rows: a lazy list, which lays
+            // out and draws only the rows on screen (so a fling and the stretch at its ends stay smooth).
+            if (status != null && tab == PrinterTab.FILES) {
+                FilesTab(
+                    files = state.files.takeIf { abilities.files },
+                    history = state.history.takeIf { abilities.history },
+                    onIntent = onIntent,
+                    canPrint = !status.machine.active && status.link == PrinterLink.Online,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            } else FitColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                 if (status == null) {
                     Text(stringResource(R.string.devices_upload_only_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     return@FitColumn
@@ -183,10 +200,7 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                         }
                         if (status.filamentSlots.isNotEmpty()) FilamentCard(status)
                     }
-                    PrinterTab.FILES -> {
-                        if (abilities.files) FilesCard(state.files, onIntent, canPrint = !status.machine.active && online)
-                        if (abilities.history) HistoryCard(state.history) { onIntent(PrinterIntent.LoadHistory) }
-                    }
+                    PrinterTab.FILES -> Unit // FilesTab, above
                     PrinterTab.CONSOLE -> ConsoleCard(state.console, abilities.consoleOutput, enabled = online, onIntent)
                 }
             }
@@ -461,24 +475,69 @@ private fun FilamentCard(status: PrinterState) {
     }
 }
 
+/**
+ * The Files tab: the files on the printer (a tap prints or deletes one) and
+ * the recent prints, each a titled run of rows on glass, laid out lazily.
+ * Null: the printer doesn't offer that list.
+ */
 @Composable
-private fun FilesCard(files: ListUi<PrinterFile>, onIntent: (PrinterIntent) -> Unit, canPrint: Boolean) {
+private fun FilesTab(
+    files: ListUi<PrinterFile>?,
+    history: ListUi<PrintRecord>?,
+    onIntent: (PrinterIntent) -> Unit,
+    canPrint: Boolean,
+    modifier: Modifier = Modifier,
+) {
     var chosen by remember { mutableStateOf<PrinterFile?>(null) }
-    StatusCard(title = stringResource(R.string.devices_files)) {
-        when (files) {
-            ListUi.NotLoaded -> OutlinedButton(onClick = { onIntent(PrinterIntent.LoadFiles) }) { Text(stringResource(R.string.devices_files_show)) }
-            ListUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            is ListUi.Failed -> Text(files.message, color = MaterialTheme.colorScheme.error)
-            is ListUi.Loaded -> if (files.items.isEmpty()) {
-                Text(stringResource(R.string.devices_files_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                ListGroup(items = files.items.filterNot { it.isFolder }) { file ->
-                    ListRow(
-                        title = file.name,
-                        supporting = file.sizeBytes?.let { "%.1f MB".format(it / 1_048_576.0) },
-                        onClick = { chosen = file },
-                    )
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val finished = stringResource(R.string.devices_finished)
+    val cancelled = stringResource(R.string.devices_cancelled)
+    val failed = stringResource(R.string.devices_error)
+    LazyColumn(
+        modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (files != null) {
+            listSection(
+                key = "files",
+                title = { stringResource(R.string.devices_files) },
+                list = files,
+                rows = { loaded -> loaded.filterNot { it.isFolder } },
+                rowKey = { index, file -> "file:$index:${file.name}" },
+                empty = { stringResource(R.string.devices_files_none) },
+                show = { stringResource(R.string.devices_files_show) },
+                onLoad = { onIntent(PrinterIntent.LoadFiles) },
+            ) { file ->
+                ListRow(
+                    title = file.name,
+                    supporting = file.sizeBytes?.let { "%.1f MB".format(it / 1_048_576.0) },
+                    onClick = { chosen = file },
+                )
+            }
+        }
+        if (history != null) {
+            if (files != null) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
+            listSection(
+                key = "history",
+                title = { stringResource(R.string.devices_history) },
+                list = history,
+                rows = { it },
+                rowKey = { index, record -> "print:$index:${record.fileName}" },
+                empty = { stringResource(R.string.devices_history_none) },
+                show = { stringResource(R.string.devices_history_show) },
+                onLoad = { onIntent(PrinterIntent.LoadHistory) },
+            ) { record ->
+                val outcome = when (record.outcome) {
+                    MachineState.FINISHED -> finished
+                    MachineState.CANCELLED -> cancelled
+                    MachineState.ERROR -> record.reason ?: failed
+                    else -> ""
                 }
+                ListRow(
+                    title = record.fileName,
+                    supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
+                )
             }
         }
     }
@@ -502,28 +561,41 @@ private fun FilesCard(files: ListUi<PrinterFile>, onIntent: (PrinterIntent) -> U
     }
 }
 
-@Composable
-private fun HistoryCard(history: ListUi<PrintRecord>, onLoad: () -> Unit) {
-    StatusCard(title = stringResource(R.string.devices_history)) {
-        when (history) {
-            ListUi.NotLoaded -> OutlinedButton(onClick = onLoad) { Text(stringResource(R.string.devices_history_show)) }
-            ListUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            is ListUi.Failed -> Text(history.message, color = MaterialTheme.colorScheme.error)
-            is ListUi.Loaded -> if (history.items.isEmpty()) {
-                Text(stringResource(R.string.devices_history_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+/**
+ * A titled list as lazy items: its title, then (as [list] stands) a button to
+ * load it, a progress bar, why it failed, a line saying it's empty, or its
+ * rows, each on its own piece of glass cut to sit as one group with the rest.
+ */
+private fun <T> LazyListScope.listSection(
+    key: String,
+    title: @Composable () -> String,
+    list: ListUi<T>,
+    rows: (List<T>) -> List<T>,
+    rowKey: (Int, T) -> Any,
+    empty: @Composable () -> String,
+    show: @Composable () -> String,
+    onLoad: () -> Unit,
+    row: @Composable (T) -> Unit,
+) {
+    item(key = "$key:title") {
+        Text(
+            title(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
+        )
+    }
+    when (list) {
+        ListUi.NotLoaded -> item(key = "$key:load") { OutlinedButton(onClick = onLoad) { Text(show()) } }
+        ListUi.Loading -> item(key = "$key:loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        is ListUi.Failed -> item(key = "$key:failed") { Text(list.message, color = MaterialTheme.colorScheme.error) }
+        is ListUi.Loaded -> {
+            val shown = rows(list.items)
+            if (shown.isEmpty()) {
+                item(key = "$key:empty") { Text(empty(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
-                val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
-                ListGroup(items = history.items) { record ->
-                    val outcome = when (record.outcome) {
-                        MachineState.FINISHED -> stringResource(R.string.devices_finished)
-                        MachineState.CANCELLED -> stringResource(R.string.devices_cancelled)
-                        MachineState.ERROR -> record.reason ?: stringResource(R.string.devices_error)
-                        else -> ""
-                    }
-                    ListRow(
-                        title = record.fileName,
-                        supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
-                    )
+                itemsIndexed(shown, key = { index, item -> rowKey(index, item) }) { index, item ->
+                    Box(Modifier.fillMaxWidth().glass(groupItemShape(index, shown.size))) { row(item) }
                 }
             }
         }
