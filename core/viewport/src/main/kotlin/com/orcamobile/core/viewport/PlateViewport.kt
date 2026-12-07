@@ -1,6 +1,5 @@
 package com.orcamobile.core.viewport
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,11 +42,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -86,6 +82,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -169,6 +166,12 @@ fun PlateViewport(
      * host shows [WheelSlot.content] among its menus, off the plate.
      */
     wheelSlot: WheelSlot? = null,
+    /**
+     * Where the plate stops being clear, px from this view's top: the top of
+     * the menus at its foot, read as they move (null or NaN: [footInset] above
+     * the bottom). The height wheel at the plate's right keeps above it.
+     */
+    clearBottom: (() -> Float)? = null,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
     /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
@@ -482,14 +485,12 @@ fun PlateViewport(
                         )
                     },
             )
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
-                DragHandle("Cut", "↕", AXIS_COLORS[2], onEdited = {}) { from, to, _ ->
-                    val center = cutCenter
-                    val dz = center?.let { surface.verticalDrag(it, from.x, from.y, to.x, to.y) }
-                    if (dz != null && dz != 0f) currentOnCutHeightDrag(dz.toDouble())
-                    false
-                }
-            }
+            // The cut's height: a drum standing at the plate's right.
+            HeightWheel(
+                onChange = { dz -> currentOnCutHeightDrag(dz.toDouble()) },
+                onSettled = {},
+                modifier = Modifier.sideWheel(focus?.top ?: 0f, clearBottom, footInset, end = 8.dp + endInset),
+            )
         } else if (painting && placingTexture) {
             Box(
                 Modifier
@@ -701,15 +702,16 @@ fun PlateViewport(
                     .fillMaxWidth(),
             )
         }
-        // Lifting the selected object: a handle at the plate's side.
+        // Raising or lowering the picked part (a text, say): a drum standing at the plate's right,
+        // like the wheels for turning and sizing.
         if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null &&
             !surfaceTaps && handleMode == HandleMode.MOVE && highlightedVolume != null
         ) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp + endInset)) {
-                DragHandle("Z", "↕", AXIS_COLORS[2], { currentOnPlateEdited() }) { from, to, _ ->
-                    surface.liftVolume(from.x, from.y, to.x, to.y)
-                }
-            }
+            HeightWheel(
+                onChange = { dz -> surface.liftVolumeBy(dz) },
+                onSettled = { currentOnPlateEdited() },
+                modifier = Modifier.sideWheel(focus?.top ?: 0f, clearBottom, footInset, end = 8.dp + endInset),
+            )
         }
     }
 }
@@ -743,59 +745,57 @@ private val AXIS_COLORS = listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xF
 /** Doubling for a drag of about 140 dp up, halving for 140 dp down. */
 
 /**
- * A strip to drag up or down. [onDrag] gets the previous and current points
- * in the plate's coordinates (as the camera's rays are) and how far up the
- * finger went, in dp; it returns whether it changed the plate.
+ * A thumbwheel standing upright for a height, as the turning and sizing wheels
+ * lie flat: pushed up it raises, pulled down it lowers, in tenths of a mm (a
+ * firmer click each whole mm), the change so far written above it. [onChange]
+ * gets each step's change in mm.
  */
 @Composable
-private fun DragHandle(
-    name: String,
-    symbol: String,
-    color: Color,
-    onEdited: () -> Unit,
-    onDrag: (from: Offset, to: Offset, upDp: Float) -> Boolean,
-) {
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnEdited by rememberUpdatedState(onEdited)
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val density = LocalDensity.current.density
-    Surface(
-        modifier = Modifier
-            .size(width = 44.dp, height = 160.dp)
-            .onGloballyPositioned { origin = it.positionInParent() }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    var edited = false
-                    var last = down.position
-                    do {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.position != last) {
-                            val upDp = (last.y - change.position.y) / density
-                            edited = currentOnDrag(origin + last, origin + change.position, upDp) || edited
-                            last = change.position
-                        }
-                        change.consume()
-                    } while (change.pressed)
-                    if (edited) currentOnEdited()
-                }
-            },
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-        border = BorderStroke(2.dp, color),
-        tonalElevation = 2.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                "▲\n$symbol\n$name\n▼",
-                style = MaterialTheme.typography.labelMedium,
-                color = color,
-                textAlign = TextAlign.Center,
-            )
+private fun HeightWheel(onChange: (Float) -> Unit, onSettled: () -> Unit, modifier: Modifier) {
+    GlassSurface(shape = Facets.Large, blur = false, modifier = modifier) {
+        ValueWheel(
+            base = 0.0,
+            onChange = { from, to -> onChange((to - from).toFloat()) },
+            onSettled = onSettled,
+            format = { String.format(Locale.ROOT, "%+.1f mm", it) },
+            accent = AXIS_COLORS[2],
+            step = 0.1,
+            majorEvery = 10,
+            vertical = true,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/**
+ * Stands a side wheel at the plate's right, [end] in: below the top row of
+ * buttons ([top]: where the plate's clear part starts, px) and above the
+ * menus at its foot ([clearBottom], else [foot] above the bottom), centred in
+ * that span, no taller than [SIDE_WHEEL_HEIGHT]. Read as it's laid out, so it
+ * rises with the menus as they open and comes back down as they close; with
+ * too little room it isn't shown.
+ */
+private fun Modifier.sideWheel(top: Float, clearBottom: (() -> Float)?, foot: Dp, end: Dp): Modifier = layout { measurable, constraints ->
+    val above = top + SIDE_WHEEL_TOP_GAP.toPx()
+    val bottomEdge = clearBottom?.invoke()?.takeIf { !it.isNaN() } ?: (constraints.maxHeight - foot.toPx())
+    val below = bottomEdge - SIDE_WHEEL_GAP.toPx()
+    val span = below - above
+    val height = minOf(span, SIDE_WHEEL_HEIGHT.toPx()).roundToInt()
+    val width = SIDE_WHEEL_WIDTH.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(width, height.coerceAtLeast(0)))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        if (height >= SIDE_WHEEL_MIN_HEIGHT.toPx()) {
+            placeable.place(constraints.maxWidth - width - end.roundToPx(), (above + (span - height) / 2f).roundToInt())
         }
     }
 }
+
+/** A side wheel's size, its least height to be shown, and its gaps to the top buttons and the menus. */
+private val SIDE_WHEEL_WIDTH = 76.dp
+private val SIDE_WHEEL_HEIGHT = 280.dp
+private val SIDE_WHEEL_MIN_HEIGHT = 140.dp
+private val SIDE_WHEEL_TOP_GAP = 72.dp
+private val SIDE_WHEEL_GAP = 12.dp
 
 /**
  * Painting: one finger paints from where it lands ([onPaint] gets each point and

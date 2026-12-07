@@ -525,6 +525,9 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     fun liftVolume(x0: Float, y0: Float, x1: Float, y1: Float): Boolean =
         volumeEdit { h, project -> NativeViewport.nativeLiftVolume(h, project, x0, y0, x1, y1) }
 
+    /** Raises (negative: lowers) the picked volume by [mm]. */
+    fun liftVolumeBy(mm: Float): Boolean = volumeEdit { h, project -> NativeViewport.nativeLiftVolumeBy(h, project, mm) }
+
     fun rotateVolume(radians: Float): Boolean = volumeEdit { h, project -> NativeViewport.nativeRotateVolume(h, project, radians) }
 
     /** Turns the picked volume, or the selected object without one, about a world axis (0 X, 1 Y, 2 Z). */

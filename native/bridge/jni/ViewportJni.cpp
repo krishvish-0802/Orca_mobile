@@ -341,6 +341,18 @@ jboolean native_lift_volume(JNIEnv*, jclass, jlong handle, jlong project_handle,
     });
 }
 
+// Raises (or, negative, lowers) the highlighted volume by [dz] mm.
+jboolean native_lift_volume_by(JNIEnv*, jclass, jlong handle, jlong project_handle, jfloat dz)
+{
+    return change_volume(handle, project_handle, [&](Viewport&, orca::engine::Project& project,
+                                                     const orca::engine::InstanceRef& ref, std::size_t volume) {
+        if (dz == 0.0f)
+            return false;
+        project.translate_volume(ref, volume, {0.0, 0.0, double(dz)});
+        return true;
+    });
+}
+
 // Turns the highlighted volume about the vertical (counter-clockwise seen from above).
 jboolean native_rotate_volume(JNIEnv*, jclass, jlong handle, jlong project_handle, jfloat radians)
 {
@@ -626,6 +638,7 @@ const JNINativeMethod kMethods[] = {
     {"nativePickVolume", "(JFF)[I", reinterpret_cast<void*>(native_pick_volume)},
     {"nativeMoveVolume", "(JJFFFF)Z", reinterpret_cast<void*>(native_move_volume)},
     {"nativeLiftVolume", "(JJFFFF)Z", reinterpret_cast<void*>(native_lift_volume)},
+    {"nativeLiftVolumeBy", "(JJF)Z", reinterpret_cast<void*>(native_lift_volume_by)},
     {"nativeRotateVolume", "(JJF)Z", reinterpret_cast<void*>(native_rotate_volume)},
     {"nativeRotateVolumeAxis", "(JJIF)Z", reinterpret_cast<void*>(native_rotate_volume_axis)},
     {"nativeScaleVolume", "(JJIF)Z", reinterpret_cast<void*>(native_scale_volume)},

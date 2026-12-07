@@ -1,5 +1,6 @@
 package com.orcamobile.core.designsystem.component
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
@@ -58,6 +59,9 @@ import kotlin.math.sin
  * middle. [base]: the value before any turning (it's taken up anew when it
  * changes while the wheel rests); [onChange] gets each turn as the value it
  * went from and to; [onSettled] follows each turn once the wheel stops.
+ * [vertical]: a drum standing upright, turned up and down (pushing it up
+ * raises the value), the value written small above it; it fills the height
+ * it's given.
  */
 @Composable
 fun ValueWheel(
@@ -73,6 +77,7 @@ fun ValueWheel(
     majorEvery: Int = 5,
     labelEvery: Int = 15,
     range: ClosedFloatingPointRange<Double> = -1e9..1e9,
+    vertical: Boolean = false,
 ) {
     // How far it's been turned since [base], in value units, and how much of that was handed on.
     var turned by remember { mutableFloatStateOf(0f) }
@@ -119,10 +124,12 @@ fun ValueWheel(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 format(base + turned),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style = (if (vertical) MaterialTheme.typography.labelLarge else MaterialTheme.typography.headlineSmall)
+                    .copy(fontWeight = FontWeight.Bold),
                 color = accent,
+                maxLines = 1,
             )
-            detail(base + turned)?.let {
+            if (!vertical) detail(base + turned)?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.titleSmall,
@@ -132,28 +139,28 @@ fun ValueWheel(
             }
         }
         Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .pointerInput(step) {
+            (if (vertical) Modifier.width(DRUM_THICKNESS).weight(1f) else Modifier.fillMaxWidth().height(DRUM_THICKNESS))
+                .pointerInput(step, vertical) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         spin?.cancel()
                         busy = true
                         val tracker = VelocityTracker()
                         tracker.addPosition(down.uptimeMillis, down.position)
-                        var last = down.position.x
+                        fun along(at: Offset) = if (vertical) at.y else at.x
+                        var last = along(down.position)
                         do {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             tracker.addPosition(change.uptimeMillis, change.position)
-                            val dx = change.position.x - last
-                            last = change.position.x
-                            // Dragging the drum left brings higher values to the middle.
-                            if (dx != 0f) turnTo(turned - dx / tickPx * step.toFloat())
+                            val moved = along(change.position) - last
+                            last = along(change.position)
+                            // Dragging the drum left (or up) brings higher values to the middle.
+                            if (moved != 0f) turnTo(turned - moved / tickPx * step.toFloat())
                             change.consume()
                         } while (change.pressed)
-                        val velocity = -tracker.calculateVelocity().x / tickPx * step.toFloat()
+                        val flung = tracker.calculateVelocity()
+                        val velocity = -(if (vertical) flung.y else flung.x) / tickPx * step.toFloat()
                         spin = scope.launch {
                             // Spins on, slowing, then settles on a whole step with a little give.
                             if (abs(velocity) > step.toFloat()) {
@@ -170,21 +177,23 @@ fun ValueWheel(
                 },
         ) {
             val shown = base + turned
-            val middle = size.width / 2f
-            val radius = size.width / 2f
+            // Along the drum (its length) and across it, whichever way it stands.
+            val length = if (vertical) size.height else size.width
+            val thickness = if (vertical) size.width else size.height
+            fun at(along: Float, across: Float) = if (vertical) Offset(across, along) else Offset(along, across)
+            val middle = length / 2f
+            val radius = length / 2f
             val reach = (PI / 2 * radius / tickPx).toInt() + 1
             val first = floor(shown / step).toInt() - reach
             val lastTick = ceil(shown / step).toInt() + reach
             // The drum's shading: dark at its edges where it turns away, lit across the middle.
-            drawRoundRect(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.22f),
-                    0.25f to Color.Transparent,
-                    0.75f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.22f),
-                ),
-                cornerRadius = CornerRadius(12.dp.toPx()),
+            val shade = arrayOf(
+                0f to Color.Black.copy(alpha = 0.22f),
+                0.25f to Color.Transparent,
+                0.75f to Color.Transparent,
+                1f to Color.Black.copy(alpha = 0.22f),
             )
+            drawRect(if (vertical) Brush.verticalGradient(*shade) else Brush.horizontalGradient(*shade))
             for (k in first..lastTick) {
                 val arc = ((k * step - shown) / step).toFloat() * tickPx
                 val angle = arc / radius
@@ -192,15 +201,15 @@ fun ValueWheel(
                 val x = middle + radius * sin(angle)
                 val facing = cos(angle)
                 val major = k % majorEvery == 0
-                val length = size.height * (if (major) 0.5f else 0.28f)
+                val tick = thickness * (if (major) 0.5f else 0.28f)
                 drawLine(
                     tickColour.copy(alpha = (if (major) 0.85f else 0.45f) * facing),
-                    Offset(x, (size.height - length) / 2f),
-                    Offset(x, (size.height + length) / 2f),
+                    at(x, (thickness - tick) / 2f),
+                    at(x, (thickness + tick) / 2f),
                     strokeWidth = (if (major) 2.dp else 1.dp).toPx() * (0.5f + 0.5f * facing),
                     cap = StrokeCap.Round,
                 )
-                if (k % labelEvery == 0 && facing > 0.35f) {
+                if (!vertical && k % labelEvery == 0 && facing > 0.35f) {
                     val label = measurer.measure(format(k * step), labelStyle)
                     drawText(
                         label,
@@ -210,10 +219,11 @@ fun ValueWheel(
                 }
             }
             // The mark the value is read at.
+            val markLength = thickness * 0.72f
             drawRoundRect(
                 accent,
-                topLeft = Offset(middle - 1.5.dp.toPx(), 2.dp.toPx()),
-                size = Size(3.dp.toPx(), size.height * 0.72f),
+                topLeft = if (vertical) Offset(thickness - 2.dp.toPx() - markLength, middle - 1.5.dp.toPx()) else Offset(middle - 1.5.dp.toPx(), 2.dp.toPx()),
+                size = if (vertical) Size(markLength, 3.dp.toPx()) else Size(3.dp.toPx(), markLength),
                 cornerRadius = CornerRadius(1.5.dp.toPx()),
             )
         }
@@ -221,6 +231,9 @@ fun ValueWheel(
 }
 
 private const val HALF_PI = (PI / 2).toFloat()
+
+/** How thick the drum is, across its length. */
+private val DRUM_THICKNESS = 48.dp
 
 /** Between neighbouring ticks along the drum. */
 private val TICK_SPACING = 10.dp

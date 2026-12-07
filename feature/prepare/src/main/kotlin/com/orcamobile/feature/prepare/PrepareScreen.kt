@@ -701,6 +701,13 @@ fun PrepareScreen(
                     startInset = sideBleed,
                     focus = focus,
                     wheelSlot = wheelSlot,
+                    // The view starts at the screen's top: the toolbar's or the dock's top, as they move.
+                    clearBottom = {
+                        listOf(
+                            if (toolbar) toolbarEdge else Float.NaN,
+                            if (wide) Float.NaN else dockEdge,
+                        ).filter { !it.isNaN() }.minOrNull() ?: Float.NaN
+                    },
                     darkScene = dark,
                     onViewSettled = { frostRequest++ },
                     textSizeMm = tools.emboss.let { emboss ->

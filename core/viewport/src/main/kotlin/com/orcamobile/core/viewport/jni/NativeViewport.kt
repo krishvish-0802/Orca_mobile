@@ -39,6 +39,9 @@ internal object NativeViewport {
     /** Raises or lowers the highlighted volume by a vertical drag between two screen points. */
     @JvmStatic external fun nativeLiftVolume(handle: Long, projectHandle: Long, x0: Float, y0: Float, x1: Float, y1: Float): Boolean
 
+    /** Raises (negative: lowers) the highlighted volume by [dz] mm. */
+    @JvmStatic external fun nativeLiftVolumeBy(handle: Long, projectHandle: Long, dz: Float): Boolean
+
     /** Turns the highlighted volume about a world axis (0 X, 1 Y, 2 Z). */
     @JvmStatic external fun nativeRotateVolumeAxis(handle: Long, projectHandle: Long, axis: Int, radians: Float): Boolean
 
