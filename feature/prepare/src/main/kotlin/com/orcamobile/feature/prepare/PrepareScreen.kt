@@ -770,9 +770,9 @@ fun PrepareScreen(
                     onTextResize = { tools.onEmboss(EmbossIntent.Resize(it)) },
                     onSurfaceTap = { pick -> tools.onEmboss(EmbossIntent.PlaceOn(pick)) },
                     snapshotRequest = stillRequest + frostRequest,
-                    // Where the blur is drawn (Android 12+) a sharp still; before, a tiny one, soft when stretched.
-                    // Small: the frost softens and stretches it.
-                    snapshotScale = FROST_PICTURE_SCALE,
+                    // Small for the frost (it softens and stretches it); half size for the still shown,
+                    // blurred, behind the settings panel, so it stays crisp under the blur.
+                    snapshotScale = if (plateCovered) COVERED_PICTURE_SCALE else FROST_PICTURE_SCALE,
                     onSnapshot = { still ->
                         frost = still
                         if (plateCovered) plateStill = still
@@ -1619,3 +1619,6 @@ private fun PrepareFeel(state: PrepareUiState) {
 
 /** The size of the plate's picture for the frost, of the view's. */
 private const val FROST_PICTURE_SCALE = 0.1f
+
+/** The size of the plate's still behind the settings panel, of the view's. */
+private const val COVERED_PICTURE_SCALE = 0.5f

@@ -80,6 +80,9 @@ sealed interface HomeIntent {
     /** Puts the next model on the plate behind, to print. */
     data object NextShowcase : HomeIntent
 
+    /** Takes the showcase off the plate (Home is away). */
+    data object StopShowcase : HomeIntent
+
     data object DownloadUpdate : HomeIntent
 
     data object InstallUpdate : HomeIntent

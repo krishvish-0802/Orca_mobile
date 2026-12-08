@@ -142,9 +142,15 @@ fun HomeRoute(
     LaunchedEffect(viewModel, lifecycle, hasBed) {
         if (!hasBed) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                viewModel.onIntent(HomeIntent.NextShowcase)
-                delay(SHOWCASE_ROUND_MILLIS)
+            try {
+                while (true) {
+                    viewModel.onIntent(HomeIntent.NextShowcase)
+                    delay(SHOWCASE_ROUND_MILLIS)
+                }
+            } finally {
+                // Gone from the plate while Home is away: back, it starts afresh with the next model
+                // (not the last one's first layers flashing up first).
+                viewModel.onIntent(HomeIntent.StopShowcase)
             }
         }
     }

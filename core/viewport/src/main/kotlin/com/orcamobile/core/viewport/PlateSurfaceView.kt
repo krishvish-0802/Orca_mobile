@@ -236,8 +236,10 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
      */
     fun setShowcase(round: Int?) {
         if (round == showcase) return
+        val switched = (round == null) != (showcase == null)
         showcase = round
-        if (handle != 0L) NativeViewport.nativeSetShowcase(handle, round != null)
+        // A new round starts over when its model arrives (the viewport restarts as its parts change).
+        if (handle != 0L && switched) NativeViewport.nativeSetShowcase(handle, round != null)
         if (round != null && isAttachedToWindow) showcaseTicks.start() else showcaseTicks.stop()
         requestRender()
     }

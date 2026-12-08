@@ -108,6 +108,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private fun stopShowcase() {
+        showcaseJob?.cancel()
+        val shown = _state.value.showcase ?: return
+        _state.update { it.copy(showcase = null) }
+        projects.release(shown.project)
+    }
+
     override fun onCleared() {
         _state.value.showcase?.let { projects.release(it.project) }
     }
@@ -134,6 +141,7 @@ class HomeViewModel @Inject constructor(
         when (intent) {
             is HomeIntent.SelectVendor -> viewModelScope.launch { presets.selectVendor(intent.vendor) }
             HomeIntent.NextShowcase -> nextShowcase()
+            HomeIntent.StopShowcase -> stopShowcase()
             is HomeIntent.SelectPrinter -> changePreset(PresetChange.Printer(intent.printer))
             is HomeIntent.SelectProcess -> changePreset(PresetChange.Process(intent.process))
             is HomeIntent.SelectFilament -> changePreset(PresetChange.Filament(0, intent.filament))

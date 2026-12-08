@@ -978,6 +978,9 @@ void Viewport::set_parts(std::vector<Part> parts)
         d.selection.reset();
     if (frame)
         d.frame_scene_locked();
+    // The showcase prints each model it's given from the plate up.
+    if (d.showcase)
+        d.showcase_start = d.showcase_last = std::chrono::steady_clock::now();
 }
 
 void Viewport::frame_next_parts()

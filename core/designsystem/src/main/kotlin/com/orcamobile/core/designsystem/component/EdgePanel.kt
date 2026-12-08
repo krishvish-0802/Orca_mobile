@@ -1,5 +1,6 @@
 package com.orcamobile.core.designsystem.component
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -27,6 +28,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,9 +42,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.orcamobile.core.designsystem.glass.glass
-import com.orcamobile.core.designsystem.glass.glassSource
 import com.orcamobile.core.designsystem.glass.isDark
-import com.orcamobile.core.designsystem.glass.rememberGlassSource
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.designsystem.theme.SoftCutCornerShape
@@ -79,7 +80,6 @@ fun EdgePanel(
         settled = open
         progress.animateTo(if (open) 1f else 0f, if (open) OrcaMotion.bouncy() else OrcaMotion.smooth())
     }
-    val behind = rememberGlassSource()
     BackHandler(enabled = open) { onOpenChange(false) }
     // The panel is composed a moment after the screen shows and kept (hidden) while shut, so
     // opening it is only the slide: a panel as big as the print settings, composed on the
@@ -117,9 +117,10 @@ fun EdgePanel(
         Box(
             Modifier
                 .fillMaxSize()
-                // Not blurred itself (a whole-screen blur, its radius changing every frame of the
-                // slide, was the slide's cost): dimmed; the panel's glass frosts what's under it.
-                .glassSource(behind),
+                // Blurred while the panel is out, at one radius throughout: a blur that doesn't
+                // change is drawn once and kept (one whose radius followed the slide was redrawn
+                // every frame of it, and dropped the slide to 30 fps).
+                .then(if (shown > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(BEHIND_BLUR, BlurredEdgeTreatment.Rectangle) else Modifier),
         ) {
             content(shown > 0f)
         }
@@ -173,12 +174,12 @@ fun EdgePanel(
                         transformOrigin = TransformOrigin(0f, 0.5f)
                         scaleX = progress.value.coerceAtLeast(1f)
                     }
+                    // A pane that slides: tinted, not sampling what's behind (which would be
+                    // redrawn, blurred and bent, for every frame of the slide).
                     .glass(
                         SoftCutCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                        tint = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.7f else 0.74f),
-                        blur = true,
-                        source = behind,
-                        lens = true,
+                        tint = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.84f else 0.88f),
+                        source = null,
                     ),
             ) {
                 panel()
@@ -186,6 +187,9 @@ fun EdgePanel(
         }
     }
 }
+
+/** How much what's behind the open panel is blurred. */
+private val BEHIND_BLUR = 20.dp
 
 /** How long after the screen shows its panel is composed, hidden. */
 private const val WARM_UP_MILLIS = 700L
