@@ -99,7 +99,9 @@ void Camera::frame(const Vec3& center, float radius)
 {
     m_target = center;
     // The angle the focus spans, its narrower way.
-    const float half_fov = std::atan(std::tan(m_fov_y * 0.5f) * std::min(focus_width(), focus_height()) / m_height);
+    // (Kept within the view: a focus set before the view had its size can't make it zoom in close.)
+    const float share = std::clamp(std::min(focus_width(), focus_height()) / float(m_height), 0.05f, 1.0f);
+    const float half_fov = std::atan(std::tan(m_fov_y * 0.5f) * share);
     m_distance = std::clamp(std::max(radius, 1.0f) / std::sin(half_fov) * 1.1f, kMinDistance, kMaxDistance);
 }
 

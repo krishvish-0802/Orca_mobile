@@ -596,19 +596,18 @@ private fun HomePlate(
             Rect(0f, statusBar, width, height * PlateSplit.UPRIGHT)
         }
         // A picture of the plate for the frost, once it has drawn (framed anew for a new focus),
-        // and every little while as the showcase prints.
+        // and once each showcase model has printed (only then: a picture redraws all the glass on it).
         var request by remember { mutableIntStateOf(0) }
         var still by remember { mutableStateOf<ImageBitmap?>(null) }
         LaunchedEffect(state.bed, dark, focus) {
             delay(PLATE_SETTLE_MILLIS)
             request++
         }
-        val showing = state.showcase != null
-        LaunchedEffect(showing) {
-            while (showing) {
-                delay(SHOWCASE_FROST_MILLIS)
-                request++
-            }
+        val round = state.showcase?.round
+        LaunchedEffect(round) {
+            if (round == null) return@LaunchedEffect
+            delay(SHOWCASE_PRINTED_MILLIS)
+            request++
         }
         PlateViewport(
             bed = state.bed,
@@ -652,8 +651,8 @@ private fun HomePlate(
 /** A showcase round: printing (6.5 s), standing, fading (by 9.8 s), then the next. */
 private const val SHOWCASE_ROUND_MILLIS = 10_000L
 
-/** How often the frost under the options is pictured anew while the showcase moves. */
-private const val SHOWCASE_FROST_MILLIS = 1_200L
+/** When into a showcase round its model has printed, and the frost under the options is pictured anew. */
+private const val SHOWCASE_PRINTED_MILLIS = 7_000L
 
 /** How often Home asks for a newer build while it's open. */
 private const val UPDATE_POLL_MILLIS = 2 * 60 * 1000L

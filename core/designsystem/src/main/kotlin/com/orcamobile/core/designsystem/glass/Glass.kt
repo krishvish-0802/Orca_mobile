@@ -142,13 +142,16 @@ private fun octagon(centre: Offset, radius: Float, spin: Float): Path = Path().a
 }
 
 /**
- * Liquid glass of [shape]: what's behind ([source], the page's backdrop by
- * default) seen through it, lightly blurred (more with [blur], for what floats
- * over moving content), its colour lifted, and bent at the edges as light is
- * through a thick pane ([lens]), with a hairline of light running round its
- * rim. Tinted with [tint] (the surface colour by default). Without a source
- * (over a GL surface or a web page, which can't be seen through) or before
- * Android 12, it's a tinted pane with a sheen and a lit rim instead.
+ * Glass of [shape], tinted with [tint] (the surface colour by default).
+ *
+ * Liquid ([lens] or [blur]): what's behind ([source], the page's backdrop by
+ * default) seen through it, its colour lifted, bent at the edges as light is
+ * through a thick pane ([lens]) and frosted ([blur]), a hairline of light
+ * running round its rim. That redraws whenever the pane or what's behind it
+ * moves, so it's for the few pieces that float (bars, the edge panel, round
+ * buttons); cards, tiles and rows are still panes: a tint with a sheen and a
+ * lit rim, which cost nothing. So is any pane without a source (over a GL
+ * surface or a web page, which can't be seen through) or before Android 12.
  */
 @Composable
 fun Modifier.glass(
@@ -156,11 +159,11 @@ fun Modifier.glass(
     tint: Color = Color.Unspecified,
     blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
-    lens: Boolean = true,
+    lens: Boolean = false,
 ): Modifier {
     val colors = MaterialTheme.colorScheme
     val dark = colors.isDark
-    if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (source != null && (lens || blur) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val fill = if (tint.isSpecified) tint else colors.surface.copy(alpha = if (dark) 0.3f else 0.36f)
         val rim = Color.White.copy(alpha = if (dark) 0.1f else 0.3f)
         return this
@@ -169,7 +172,7 @@ fun Modifier.glass(
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur((if (blur) FLOATING_BLUR else RESTING_BLUR).toPx())
+                    if (blur) blur(FLOATING_BLUR.toPx())
                     if (lens && shape is CornerBasedShape) {
                         // The bend: over a band along the edge, its depth in proportion to the piece.
                         val side = size.minDimension
@@ -209,8 +212,7 @@ fun Modifier.glass(
         .border(1.dp, rim, shape)
 }
 
-/** How much glass blurs what's behind: resting (a touch, the bend stays readable) or floating over moving content. */
-private val RESTING_BLUR = 3.dp
+/** How much floating glass blurs what's behind. */
 private val FLOATING_BLUR = 12.dp
 
 /** The lens: how wide the band along the edge that bends the light, and how far it bends it, at most. */
@@ -257,7 +259,7 @@ fun GlassSurface(
     blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
     contentAlignment: Alignment = Alignment.TopStart,
-    lens: Boolean = true,
+    lens: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -305,6 +307,8 @@ fun GlassIconButton(
         tint = tint,
         source = source,
         contentAlignment = Alignment.Center,
+        // A round button floats: it bends the light.
+        lens = true,
     ) {
         Icon(
             icon,

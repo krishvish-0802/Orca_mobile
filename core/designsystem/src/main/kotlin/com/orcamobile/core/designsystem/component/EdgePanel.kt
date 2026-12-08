@@ -162,6 +162,7 @@ fun EdgePanel(
                         tint = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.7f else 0.74f),
                         blur = true,
                         source = behind,
+                        lens = true,
                     ),
             ) {
                 panel()

@@ -124,7 +124,7 @@ private fun GlassCluster(content: @Composable () -> Unit) {
         val w = width + 2 * padding
         val h = height + 2 * padding
         val glass = subcompose("glass") {
-            Box(Modifier.glass(OctagonShape, blur = true))
+            Box(Modifier.glass(OctagonShape, blur = true, lens = true))
         }.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
         layout(w, h) {
             glass.forEach { it.place(0, 0) }
@@ -150,7 +150,7 @@ fun GlassTabBar(
     modifier: Modifier = Modifier,
     source: GlassSource? = LocalGlassBackdrop.current,
 ) {
-    GlassSurface(modifier = modifier.height(64.dp), shape = OctagonShape, blur = true, source = source) {
+    GlassSurface(modifier = modifier.height(64.dp), shape = OctagonShape, blur = true, source = source, lens = true) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
             val tabWidth = maxWidth / tabs.size.coerceAtLeast(1)
             val tabPx = with(LocalDensity.current) { tabWidth.toPx() }

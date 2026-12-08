@@ -216,6 +216,9 @@ struct Viewport::Impl {
     float focus[4] = {0, 0, 0, 0};
     // The showcase: on, since when, and the last frame (for the turntable).
     bool showcase = false;
+    // The surface's size, once known.
+    int surface_width = 0;
+    int surface_height = 0;
     std::chrono::steady_clock::time_point showcase_start;
     std::chrono::steady_clock::time_point showcase_last;
 
@@ -460,6 +463,13 @@ void Viewport::on_surface_changed(int width_px, int height_px)
 {
     glViewport(0, 0, width_px, height_px);
     std::lock_guard<std::mutex> lock(m_impl->mutex);
+    // A new size frames the scene again: anything framed before the surface had its size
+    // (parts arriving first, as when returning to a screen) was framed for the wrong one.
+    if (width_px != m_impl->surface_width || height_px != m_impl->surface_height) {
+        m_impl->surface_width = width_px;
+        m_impl->surface_height = height_px;
+        m_impl->framed = false;
+    }
     m_impl->camera.set_viewport(width_px, height_px);
 }
 
