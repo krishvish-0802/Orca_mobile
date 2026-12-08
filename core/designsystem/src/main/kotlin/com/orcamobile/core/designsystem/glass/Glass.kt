@@ -50,7 +50,6 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
@@ -184,11 +183,8 @@ fun Modifier.glass(
                     }
                 },
                 highlight = { Highlight.Default.copy(alpha = if (dark) 0.6f else 0.9f) },
-                shadow = if (blur) {
-                    { Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (dark) 0.3f else 0.12f)) }
-                } else {
-                    null
-                },
+                // No soft shadow: it's another blurred pass each time the pane redraws.
+                shadow = null,
                 onDrawSurface = { drawRect(fill) },
             )
             .clip(shape)

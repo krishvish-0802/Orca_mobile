@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.view.PixelCopy
 import androidx.compose.ui.geometry.Offset
 import com.orcamobile.core.engine.EngineLibrary
@@ -108,9 +109,11 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             cutJson?.let { json -> if (projectHandle != 0L) NativeViewport.nativeCutShow(handle, projectHandle, json, cutShowsFace) }
         }
         super.onAttachedToWindow()
+        if (showcase != null) showcaseTicks.start()
     }
 
     override fun onDetachedFromWindow() {
+        showcaseTicks.stop()
         super.onDetachedFromWindow() // stops and joins the GL thread
         stopPainting()
         stopRelief()
@@ -234,9 +237,39 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     fun setShowcase(round: Int?) {
         if (round == showcase) return
         showcase = round
-        renderMode = if (round != null) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         if (handle != 0L) NativeViewport.nativeSetShowcase(handle, round != null)
+        if (round != null && isAttachedToWindow) showcaseTicks.start() else showcaseTicks.stop()
         requestRender()
+    }
+
+    /**
+     * The showcase's frames: one every other display frame on a 120 Hz screen
+     * (60 a second, smooth for a slow print and turntable), so the plate behind
+     * leaves the GPU to the interface in front, which keeps every frame.
+     */
+    private val showcaseTicks = object : Choreographer.FrameCallback {
+        private var running = false
+        private var last = 0L
+
+        fun start() {
+            if (running) return
+            running = true
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        fun stop() {
+            running = false
+            Choreographer.getInstance().removeFrameCallback(this)
+        }
+
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            if (frameTimeNanos - last >= SHOWCASE_FRAME_NANOS) {
+                last = frameTimeNanos
+                requestRender()
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
     }
 
     /** The build area by night (dark backdrop and floor) or by day. */
@@ -695,3 +728,6 @@ data class VolumeHit(val instance: InstanceRef, val volume: Int, val isPart: Boo
 
 /** What the handles at the plate's edge do (the desktop's move, rotate and scale gizmos). */
 enum class HandleMode { MOVE, ROTATE, SCALE }
+
+/** The showcase draws at most this often: 60 a second (a little under 1/60 s, for a 120 Hz clock's jitter). */
+private const val SHOWCASE_FRAME_NANOS = 15_000_000L

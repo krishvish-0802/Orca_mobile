@@ -617,7 +617,8 @@ private fun HomePlate(
             darkScene = dark,
             focus = focus,
             snapshotRequest = request,
-            snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
+            // Small: the frost softens and stretches it.
+            snapshotScale = FROST_PICTURE_SCALE,
             onSnapshot = { still = it },
             modifier = Modifier.fillMaxSize(),
         )
@@ -724,3 +725,6 @@ private fun EmptyPlateHint(wide: Boolean, modifier: Modifier = Modifier) {
 
 /** One beat of the hint: its slide and back, then a rest. */
 private const val HINT_BEAT_MILLIS = 2400
+
+/** The size of the plate's picture for the frost, of the view's. */
+private const val FROST_PICTURE_SCALE = 0.1f

@@ -1,6 +1,5 @@
 package com.orcamobile.core.designsystem.component
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -28,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -119,8 +117,9 @@ fun EdgePanel(
         Box(
             Modifier
                 .fillMaxSize()
-                .glassSource(behind)
-                .then(if (shown > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp * shown) else Modifier),
+                // Not blurred itself (a whole-screen blur, its radius changing every frame of the
+                // slide, was the slide's cost): dimmed; the panel's glass frosts what's under it.
+                .glassSource(behind),
         ) {
             content(shown > 0f)
         }

@@ -1,6 +1,5 @@
 package com.orcamobile.feature.prepare
 
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -772,7 +771,8 @@ fun PrepareScreen(
                     onSurfaceTap = { pick -> tools.onEmboss(EmbossIntent.PlaceOn(pick)) },
                     snapshotRequest = stillRequest + frostRequest,
                     // Where the blur is drawn (Android 12+) a sharp still; before, a tiny one, soft when stretched.
-                    snapshotScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.06f,
+                    // Small: the frost softens and stretches it.
+                    snapshotScale = FROST_PICTURE_SCALE,
                     onSnapshot = { still ->
                         frost = still
                         if (plateCovered) plateStill = still
@@ -1616,3 +1616,6 @@ private fun PrepareFeel(state: PrepareUiState) {
         sent = status
     }
 }
+
+/** The size of the plate's picture for the frost, of the view's. */
+private const val FROST_PICTURE_SCALE = 0.1f
