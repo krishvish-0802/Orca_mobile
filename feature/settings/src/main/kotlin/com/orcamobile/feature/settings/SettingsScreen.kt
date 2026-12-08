@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -80,7 +81,9 @@ import com.orcamobile.core.designsystem.component.SectionHeader
 import com.orcamobile.core.designsystem.component.Switch
 import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.component.groupItemShape
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.glass
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.OptionMode
 import com.orcamobile.core.model.OptionType
@@ -254,29 +257,42 @@ fun SettingsScreen(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, o
                         top = padding.calculateTopPadding() + 8.dp,
                         bottom = padding.calculateBottomPadding() + 32.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    // Row by row (not a group at a time), so a long group never stalls a scroll while
+                    // it's laid out: rows 2 dp apart, a group's title setting it off from the last.
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (state.notices.isNotEmpty()) {
-                        item(key = "notices") { NoticesCard(state.notices) { onIntent(SettingsIntent.DismissNotices) } }
+                        item(key = "notices") {
+                            Box(Modifier.padding(bottom = 10.dp)) { NoticesCard(state.notices) { onIntent(SettingsIntent.DismissNotices) } }
+                        }
                     }
-                    items(state.checks, key = { "check/${it.id}" }) { check -> CheckCard(check, onIntent) }
+                    items(state.checks, key = { "check/${it.id}" }) { check ->
+                        Box(Modifier.padding(bottom = 10.dp)) { CheckCard(check, onIntent) }
+                    }
                     if (state.searching && groups.isEmpty()) {
                         item { Text(stringResource(R.string.settings_search_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    items(groups, key = { "${it.path}/${it.title}" }) { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column {
+                    for (group in groups) {
+                        val groupKey = "${group.path}/${group.title}"
+                        item(key = "title:$groupKey") {
+                            Column(Modifier.padding(top = 12.dp, bottom = 6.dp)) {
                                 group.path?.let {
                                     Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 SectionHeader(group.title)
                             }
-                            // Rows sharing a desktop line sit under its label, as the desktop shows them side by side.
-                            for (chunk in group.rows.chunkedByLine()) {
-                                chunk.first().line?.let { line ->
-                                    Text(line, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                        }
+                        // Rows sharing a desktop line sit under its label, as the desktop shows them side by side.
+                        for ((part, chunk) in group.rows.chunkedByLine().withIndex()) {
+                            chunk.first().line?.let { line ->
+                                item(key = "line:$groupKey/$part") {
+                                    Text(line, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp))
                                 }
-                                ListGroup(items = chunk) { row -> SettingRowItem(row, onIntent, onOpen = { editing = row.option.key }) }
+                            }
+                            itemsIndexed(chunk, key = { index, row -> "row:$groupKey/$part/$index/${row.option.key}" }) { index, row ->
+                                Box(Modifier.fillMaxWidth().glass(groupItemShape(index, chunk.size))) {
+                                    SettingRowItem(row, onIntent, onOpen = { editing = row.option.key })
+                                }
                             }
                         }
                     }

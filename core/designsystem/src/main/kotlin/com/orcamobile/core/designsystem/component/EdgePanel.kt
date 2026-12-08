@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +47,7 @@ import com.orcamobile.core.designsystem.glass.rememberGlassSource
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.designsystem.theme.SoftCutCornerShape
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -81,6 +83,14 @@ fun EdgePanel(
     }
     val behind = rememberGlassSource()
     BackHandler(enabled = open) { onOpenChange(false) }
+    // The panel is composed a moment after the screen shows and kept (hidden) while shut, so
+    // opening it is only the slide: a panel as big as the print settings, composed on the
+    // first frame of opening, stalled that frame.
+    var warm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(WARM_UP_MILLIS)
+        warm = true
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val panelWidth = min(maxWidth - 64.dp, 520.dp)
@@ -146,11 +156,18 @@ fun EdgePanel(
                     .pointerInput(Unit) { detectTapGestures { setOpen(false) } }
                     .then(drag),
             )
+        }
+        if (shown > 0f || warm) {
             val dark = MaterialTheme.colorScheme.isDark
             Box(
                 Modifier
                     .width(panelWidth)
                     .fillMaxHeight()
+                    // Shut: laid out (its content kept) but not placed, so nothing of it draws.
+                    .then(if (shown > 0f) Modifier else Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) {}
+                    })
                     .offset { IntOffset(((shown.coerceAtMost(1f) - 1f) * widthPx).roundToInt(), 0) }
                     // Beyond open (a bounce, a pull) it stretches from the left edge.
                     .graphicsLayer {
@@ -170,6 +187,9 @@ fun EdgePanel(
         }
     }
 }
+
+/** How long after the screen shows its panel is composed, hidden. */
+private const val WARM_UP_MILLIS = 700L
 
 /** How far past open the panel stretches at most. */
 private const val MAX_STRETCH = 1.06f
