@@ -23,6 +23,9 @@ internal object NativeViewport {
     /** The part of the view not covered by menus, px (all zero: the whole view): the scene centres in it. */
     @JvmStatic external fun nativeSetFocus(handle: Long, left: Float, top: Float, right: Float, bottom: Float)
 
+    /** The showcase (the parts printing up, the camera turning) on or off; on again, it starts over. */
+    @JvmStatic external fun nativeSetShowcase(handle: Long, on: Boolean)
+
     @JvmStatic external fun nativeShowProject(handle: Long, projectHandle: Long)
 
     @JvmStatic external fun nativeClearMesh(handle: Long)

@@ -172,6 +172,8 @@ fun PlateViewport(
      * the bottom). The height wheel at the plate's right keeps above it.
      */
     clearBottom: (() -> Float)? = null,
+    /** A showcase round (null: none): the parts print up and the camera turns; a new round starts over. */
+    showcase: Int? = null,
     /** The build area by night: a dark backdrop and floor round the plate. */
     darkScene: Boolean = false,
     /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
@@ -401,6 +403,7 @@ fun PlateViewport(
                 view.setBed(outline, bed?.maxHeight?.toFloat() ?: 0f)
                 view.setDark(darkScene)
                 view.setFocus(focus?.left ?: 0f, focus?.top ?: 0f, focus?.right ?: 0f, focus?.bottom ?: 0f)
+                view.setShowcase(showcase)
                 view.setFilamentColours(filamentArray)
                 view.setWipeTower(towerArray)
                 view.setProject(project?.let(entryPoint.projectRegistry()::handleOf) ?: 0L, projectRevision, frameKey)

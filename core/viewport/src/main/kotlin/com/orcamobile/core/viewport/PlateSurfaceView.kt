@@ -42,6 +42,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     @Volatile
     private var dark = false
     private var focus = FloatArray(4)
+    private var showcase: Int? = null
 
     private var bed: FloatArray? = null
     private var bedHeight = 0f
@@ -97,6 +98,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             bed?.let { NativeViewport.nativeSetBed(handle, it, bedHeight) }
             NativeViewport.nativeSetDark(handle, dark)
             NativeViewport.nativeSetFocus(handle, focus[0], focus[1], focus[2], focus[3])
+            if (showcase != null) NativeViewport.nativeSetShowcase(handle, true)
             NativeViewport.nativeSetFilamentColours(handle, filamentColours)
             NativeViewport.nativeShowWipeTower(handle, wipeTower)
             if (projectHandle != 0L) showProjectOnGlThread(projectHandle)
@@ -222,6 +224,19 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             NativeViewport.nativeSetFocus(handle, left, top, right, bottom)
             requestRender()
         }
+    }
+
+    /**
+     * The showcase: the parts printing up from the plate, the camera turning,
+     * drawn every frame; [round] starts it over when it changes (null: off,
+     * drawn only on change again).
+     */
+    fun setShowcase(round: Int?) {
+        if (round == showcase) return
+        showcase = round
+        renderMode = if (round != null) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
+        if (handle != 0L) NativeViewport.nativeSetShowcase(handle, round != null)
+        requestRender()
     }
 
     /** The build area by night (dark backdrop and floor) or by day. */

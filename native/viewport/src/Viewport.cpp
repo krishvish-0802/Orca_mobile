@@ -4,6 +4,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <cmath>
 #include <memory>
@@ -23,6 +24,12 @@
 namespace orca::viewport {
 
 namespace {
+// The showcase's timeline, seconds: printing, then standing until the fade, which takes this long.
+constexpr float kShowcasePrint = 6.5f;
+constexpr float kShowcaseFadeAt = 9.0f;
+constexpr float kShowcaseFade = 0.8f;
+// The turntable's speed, radians a second.
+constexpr float kShowcaseSpin = 0.16f;
 
 constexpr const char* kLogTag = "OrcaViewport";
 
@@ -207,6 +214,10 @@ struct Viewport::Impl {
     bool dark = false;
     // The part of the view not covered by menus: left, top, right, bottom px.
     float focus[4] = {0, 0, 0, 0};
+    // The showcase: on, since when, and the last frame (for the turntable).
+    bool showcase = false;
+    std::chrono::steady_clock::time_point showcase_start;
+    std::chrono::steady_clock::time_point showcase_last;
 
     // Toolpaths: the shown data (kept for context loss) and whether it needs uploading.
     std::shared_ptr<const libvgcode::GCodeInputData> toolpaths;
@@ -332,6 +343,8 @@ struct Viewport::Impl {
                     glUniform3f(part_program.uniform("u_eye"), eye.x(), eye.y(), eye.z());
                     glUniform4f(part_program.uniform("u_plane"), 0.0f, 0.0f, 0.0f, 0.0f);
                     glUniform1f(part_program.uniform("u_clip_above"), 0.0f);
+                    glUniform1f(part_program.uniform("u_reveal"), -1.0f);
+                    glUniform1f(part_program.uniform("u_fade"), 1.0f);
                     glUniform4f(part_program.uniform("u_color"), shape.color[0], shape.color[1], shape.color[2], shape.color[3]);
                     // Lies on the model's surfaces (a section on a cut face): pulled toward the camera.
                     glEnable(GL_POLYGON_OFFSET_FILL);
@@ -467,6 +480,9 @@ void Viewport::draw()
     std::optional<CutView> cut_view;
     bool show_toolpaths = false;
     bool dark = false;
+    // The showcase: the height printed so far (none: below zero) and how opaque the parts are.
+    float reveal = -1.0f;
+    float fade = 1.0f;
     {
         std::lock_guard<std::mutex> lock(d.mutex);
         if (d.pending_bed) {
@@ -504,6 +520,22 @@ void Viewport::draw()
         }
         if (!d.framed)
             d.frame_scene_locked();
+        if (d.showcase) {
+            // The parts printing up to the top of the tallest, standing, then fading; the
+            // camera turning on all the while.
+            const auto now = std::chrono::steady_clock::now();
+            const float t = std::chrono::duration<float>(now - d.showcase_start).count();
+            d.camera.spin(std::chrono::duration<float>(now - d.showcase_last).count() * kShowcaseSpin);
+            d.showcase_last = now;
+            const Eigen::AlignedBox3f box = d.parts_box_locked();
+            if (!box.isEmpty()) {
+                const float printed = std::min(t / kShowcasePrint, 1.0f);
+                // Done: the glowing layer goes above everything.
+                reveal = printed < 1.0f ? std::max(box.min().z(), 0.0f) + (box.max().z() - std::max(box.min().z(), 0.0f)) * printed
+                                        : box.max().z() + 10.0f;
+                fade = t < kShowcaseFadeAt ? 1.0f : std::max(0.0f, 1.0f - (t - kShowcaseFadeAt) / kShowcaseFade);
+            }
+        }
         camera = d.camera;
         parts = d.parts;
         selection = d.selection;
@@ -617,9 +649,16 @@ void Viewport::draw()
     const GLint clip_above = d.part_program.uniform("u_clip_above");
     glUniform4f(cut_plane, 0.0f, 0.0f, 0.0f, 0.0f);
     glUniform1f(clip_above, 0.0f);
+    glUniform1f(d.part_program.uniform("u_reveal"), reveal);
+    glUniform1f(d.part_program.uniform("u_fade"), fade);
     // Opaque model parts first, then the see-through volumes over them.
     for (int pass = 0; pass < 2; ++pass) {
         const bool see_through = pass == 1;
+        if (!see_through && fade < 1.0f) {
+            // The showcase fading: the parts blended over the plate.
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
         if (see_through) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -717,6 +756,13 @@ void Viewport::set_dark(bool dark)
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);
     m_impl->dark = dark;
+}
+
+void Viewport::set_showcase(bool on)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->showcase = on;
+    m_impl->showcase_start = m_impl->showcase_last = std::chrono::steady_clock::now();
 }
 
 void Viewport::set_focus(float left, float top, float right, float bottom)

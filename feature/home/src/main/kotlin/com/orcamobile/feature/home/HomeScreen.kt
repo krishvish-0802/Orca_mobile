@@ -44,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -88,15 +89,20 @@ import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
+import com.orcamobile.core.designsystem.glass.GlassSource
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.glass.LocalGlassBackdrop
 import com.orcamobile.core.designsystem.glass.ProgressiveFrost
 import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.glass.glassSource
+import com.orcamobile.core.designsystem.glass.rememberGlassSource
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.layout.PlateSplit
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.designsystem.theme.OrcaTheme
+import com.orcamobile.core.designsystem.theme.rise
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.ChosenPrinter
 import com.orcamobile.core.model.EngineInfo
@@ -128,6 +134,17 @@ fun HomeRoute(
             while (true) {
                 viewModel.onIntent(HomeIntent.CheckForUpdate)
                 delay(UPDATE_POLL_MILLIS)
+            }
+        }
+    }
+    // The showcase behind: a new set of shapes each round, only while Home is on screen.
+    val hasBed = state.bed != null
+    LaunchedEffect(viewModel, lifecycle, hasBed) {
+        if (!hasBed) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.onIntent(HomeIntent.NextShowcase)
+                delay(SHOWCASE_ROUND_MILLIS)
             }
         }
     }
@@ -177,6 +194,9 @@ fun HomeScreen(
     onOpenDiscover: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
+    // The glass here sees the plate's frost (the plate itself, a GL surface, can't be seen through).
+    val plateGlass = rememberGlassSource()
+    CompositionLocalProvider(LocalGlassBackdrop provides plateGlass) {
     Scaffold(containerColor = Color.Transparent) { padding ->
         val ready = state.engine is EngineUiState.Ready
         // Where the options start (their top, or their left on a phone on its side): the plate is
@@ -200,21 +220,24 @@ fun HomeScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Shared as everywhere (PlateSplit): the plate above (or at the right), the options below (or at the left).
             val wide = PlateSplit.wide(maxWidth, maxHeight)
-            if (ready) HomePlate(state, onOpenEmptyPlate, edge, wide, Modifier.fillMaxSize())
+            if (ready) HomePlate(state, onOpenEmptyPlate, edge, wide, plateGlass, Modifier.fillMaxSize())
             val options: @Composable ColumnScope.() -> Unit = {
                 UpdateCard(state.update, onIntent)
                 if (ready) {
-                    EmptyPlateHint(wide, Modifier.align(Alignment.CenterHorizontally))
-                    StartRow(state, onIntent, onPickModel)
-                    PrinterCard(
-                        printer = state.printer,
-                        setup = state.printerSetup,
-                        onChoose = { choosing = it },
-                        onOpenPrinters = onOpenPrinters,
-                        onOpenSettings = onOpenSettings,
-                        onOpenCalibration = onOpenCalibration,
-                        onOpenSetup = onOpenSetup,
-                    )
+                    // Arriving one after another, from the hint down.
+                    EmptyPlateHint(wide, Modifier.align(Alignment.CenterHorizontally).rise(0))
+                    Box(Modifier.rise(1)) { StartRow(state, onIntent, onPickModel) }
+                    Box(Modifier.rise(2)) {
+                        PrinterCard(
+                            printer = state.printer,
+                            setup = state.printerSetup,
+                            onChoose = { choosing = it },
+                            onOpenPrinters = onOpenPrinters,
+                            onOpenSettings = onOpenSettings,
+                            onOpenCalibration = onOpenCalibration,
+                            onOpenSetup = onOpenSetup,
+                        )
+                    }
                 } else {
                     Header(state.engine)
                 }
@@ -266,6 +289,7 @@ fun HomeScreen(
                 )
             }
         }
+    }
     }
     choosing?.let { field ->
         val setup = state.printerSetup
@@ -548,7 +572,14 @@ private fun HomeScreenPreview() {
  * right when [wide]). A tap on the clear part opens the plate empty.
  */
 @Composable
-private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide: Boolean, modifier: Modifier = Modifier) {
+private fun HomePlate(
+    state: HomeUiState,
+    onOpen: () -> Unit,
+    edge: Float,
+    wide: Boolean,
+    glass: GlassSource,
+    modifier: Modifier = Modifier,
+) {
     val haptics = rememberHaptics()
     val currentOpen by rememberUpdatedState(onOpen)
     val density = LocalDensity.current
@@ -564,16 +595,25 @@ private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide:
         } else {
             Rect(0f, statusBar, width, height * PlateSplit.UPRIGHT)
         }
-        // A picture of the plate for the frost, once it has drawn (framed anew for a new focus).
+        // A picture of the plate for the frost, once it has drawn (framed anew for a new focus),
+        // and every little while as the showcase prints.
         var request by remember { mutableIntStateOf(0) }
         var still by remember { mutableStateOf<ImageBitmap?>(null) }
         LaunchedEffect(state.bed, dark, focus) {
             delay(PLATE_SETTLE_MILLIS)
             request++
         }
+        val showing = state.showcase != null
+        LaunchedEffect(showing) {
+            while (showing) {
+                delay(SHOWCASE_FROST_MILLIS)
+                request++
+            }
+        }
         PlateViewport(
             bed = state.bed,
-            project = null,
+            project = state.showcase?.project,
+            showcase = state.showcase?.round,
             darkScene = dark,
             focus = focus,
             snapshotRequest = request,
@@ -591,7 +631,7 @@ private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide:
                 feather = FROST_FEATHER,
                 across = wide,
                 reverse = wide,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().glassSource(glass),
             )
             // Over the clear part only, so the camera stays put: a tap opens it.
             val clear = with(density) { (if (wide) width - local else local).coerceAtLeast(0f).toDp() }
@@ -607,6 +647,12 @@ private fun HomePlate(state: HomeUiState, onOpen: () -> Unit, edge: Float, wide:
         }
     }
 }
+
+/** A showcase round: printing (6.5 s), standing, fading (by 9.8 s), then the next. */
+private const val SHOWCASE_ROUND_MILLIS = 10_000L
+
+/** How often the frost under the options is pictured anew while the showcase moves. */
+private const val SHOWCASE_FROST_MILLIS = 1_200L
 
 /** How often Home asks for a newer build while it's open. */
 private const val UPDATE_POLL_MILLIS = 2 * 60 * 1000L

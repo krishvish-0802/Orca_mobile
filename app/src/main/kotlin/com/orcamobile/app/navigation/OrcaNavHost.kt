@@ -56,6 +56,7 @@ import com.orcamobile.core.designsystem.glass.GlassTab
 import com.orcamobile.core.designsystem.glass.GlassTabBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.glass.LocalGlassBackdrop
 import com.orcamobile.core.designsystem.glass.glassSource
 import com.orcamobile.core.designsystem.glass.rememberGlassSource
 import com.orcamobile.core.designsystem.icon.OrcaIcons
@@ -137,8 +138,8 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
     // view drawn into a second picture flickers. While one is on screen, even sliding in or
     // out, the bar is tinted instead.
     val visible by navController.visibleEntries.collectAsState()
-    // Nor one drawing the plate (Home's, behind it): a GL surface isn't in the picture either.
-    val capturable = visible.none { it.destination.route == Routes.DISCOVER || it.destination.route == Routes.HOME }
+    // (Home's plate, a GL surface, isn't in the picture, but the bar stands on its frost, which is.)
+    val capturable = visible.none { it.destination.route == Routes.DISCOVER }
     val bar = remember { FloatingBarState() }
     val tabBarShown = tab >= 0 && !bar.hidden
     val goToTab: (String) -> Unit = { target -> navController.navigate(target) { tabOptions(navController) } }
@@ -284,7 +285,14 @@ private fun NavGraphBuilder.page(
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
 ) = composable(route, arguments) { entry ->
-    GlassBackdrop(Modifier.fillMaxSize(), seed = route.hashCode()) { content(entry) }
+    GlassBackdrop(Modifier.fillMaxSize(), seed = route.hashCode()) {
+        if (route == Routes.DISCOVER) {
+            // Its glass floats over web pages, which can't be seen through: tinted panes.
+            CompositionLocalProvider(LocalGlassBackdrop provides null) { content(entry) }
+        } else {
+            content(entry)
+        }
+    }
 }
 
 /** A tab of the floating bar: the route it shows, the one to go to. */

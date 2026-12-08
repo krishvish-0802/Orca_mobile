@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,13 +29,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.glass.pressBounce
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 
 /*
- * Material's controls, cut to the app's octagon instead of a pill: same names
- * and parameters, so a screen imports these in place of Material's.
+ * Material's controls, cut to the app's octagon instead of a pill, pressing in
+ * with a springy bounce and a click under the finger: same names and
+ * parameters, so a screen imports these in place of Material's.
  */
 
 /** Material's filled button, octagonal. */
@@ -51,16 +54,17 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     androidx.compose.material3.Button(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.pressBounce(interaction),
         enabled = enabled,
         shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
         contentPadding = contentPadding,
-        interactionSource = interactionSource,
+        interactionSource = interaction,
         content = content,
     )
 }
@@ -79,16 +83,17 @@ fun FilledTonalButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     androidx.compose.material3.FilledTonalButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.pressBounce(interaction),
         enabled = enabled,
         shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
         contentPadding = contentPadding,
-        interactionSource = interactionSource,
+        interactionSource = interaction,
         content = content,
     )
 }
@@ -107,16 +112,17 @@ fun OutlinedButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     androidx.compose.material3.OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.pressBounce(interaction),
         enabled = enabled,
         shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
         contentPadding = contentPadding,
-        interactionSource = interactionSource,
+        interactionSource = interaction,
         content = content,
     )
 }
@@ -135,16 +141,17 @@ fun TextButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     androidx.compose.material3.TextButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.pressBounce(interaction),
         enabled = enabled,
         shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
         contentPadding = contentPadding,
-        interactionSource = interactionSource,
+        interactionSource = interaction,
         content = content,
     )
 }

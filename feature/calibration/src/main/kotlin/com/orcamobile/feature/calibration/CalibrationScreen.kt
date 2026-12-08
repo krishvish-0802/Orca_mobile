@@ -62,6 +62,7 @@ import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.theme.rise
 import com.orcamobile.core.model.CalibrationPrinter
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -189,9 +190,12 @@ private fun TestGroup(title: Int, kinds: List<CalibrationKind>, onIntent: (Calib
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Two to a row on a phone held upright, four when it's on its side (or on a tablet).
         val perRow = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
-        for (row in kinds.chunked(perRow)) {
+        for ((line, row) in kinds.chunked(perRow).withIndex()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
-                for (kind in row) TestTile(kind, Modifier.weight(1f).fillMaxHeight()) { onIntent(CalibrationIntent.Open(kind)) }
+                // Rising in one after another, row by row.
+                for ((place, kind) in row.withIndex()) {
+                    TestTile(kind, Modifier.weight(1f).fillMaxHeight().rise(line * perRow + place)) { onIntent(CalibrationIntent.Open(kind)) }
+                }
                 // A short last row keeps its tiles the width of the others.
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }

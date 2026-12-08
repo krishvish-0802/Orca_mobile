@@ -50,7 +50,10 @@ void main() {
 )";
 
 // A cut plane (u_plane, zero when there is none) colors what lies above it with
-// u_color_above, or hides it (u_clip_above) so the cut face shows.
+// u_color_above, or hides it (u_clip_above) so the cut face shows. Printing
+// (u_reveal at or above zero, the height printed so far, mm): nothing above it,
+// faint layer lines below, the layer going down glowing hot, and the inside,
+// seen through the open top, in shade. u_fade: how opaque the parts are.
 inline constexpr const char* kPartFragment = R"(#version 300 es
 precision highp float;
 uniform vec4 u_color;
@@ -58,9 +61,13 @@ uniform vec4 u_plane;
 uniform vec4 u_color_above;
 uniform float u_clip_above;
 uniform vec3 u_eye;
+uniform float u_reveal;
+uniform float u_fade;
 in vec3 v_world;
 out vec4 frag_color;
 void main() {
+    bool printing = u_reveal >= 0.0;
+    if (printing && v_world.z > u_reveal) discard;
     bool above = dot(vec4(v_world, 1.0), u_plane) > 0.0;
     if (above && u_clip_above > 0.5) discard;
     vec3 n = normalize(cross(dFdx(v_world), dFdy(v_world)));
@@ -69,7 +76,14 @@ void main() {
     float fill = max(dot(n, normalize(vec3(0.6, 0.3, 0.4))), 0.0);
     float light = 0.32 + 0.55 * key + 0.25 * fill;
     vec4 color = above ? u_color_above : u_color;
-    frag_color = vec4(color.rgb * light, color.a);
+    vec3 rgb = color.rgb * light;
+    if (printing) {
+        rgb *= 0.93 + 0.07 * step(0.5, fract(v_world.z / 0.3));
+        if (!gl_FrontFacing) rgb *= 0.5;
+        float hot = smoothstep(u_reveal - 1.2, u_reveal, v_world.z);
+        rgb = mix(rgb, vec3(1.0, 0.6, 0.22), hot * 0.85) + vec3(1.0, 0.42, 0.08) * hot * hot * 0.4;
+    }
+    frag_color = vec4(rgb, color.a * u_fade);
 }
 )";
 

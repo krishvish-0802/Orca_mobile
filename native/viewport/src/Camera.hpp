@@ -18,6 +18,8 @@ public:
     void set_focus(float left, float top, float right, float bottom);
 
     void orbit(float dx_px, float dy_px);
+    // Turns about the vertical by [radians] (a slow turntable).
+    void spin(float radians) { m_yaw += radians; }
     void pan(float dx_px, float dy_px);
     // factor > 1 moves closer. The point under the focus stays under it.
     void zoom(float factor, float focus_x_px, float focus_y_px);

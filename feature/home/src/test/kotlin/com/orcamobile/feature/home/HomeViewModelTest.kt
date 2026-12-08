@@ -13,6 +13,7 @@ import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.WatchChosenPrinterUseCase
+import com.orcamobile.core.domain.project.ProjectRepository
 import com.orcamobile.core.domain.settings.PrintSettingsRepository
 import com.orcamobile.core.domain.usecase.GetEngineStatusUseCase
 import com.orcamobile.core.model.BedShape
@@ -24,6 +25,8 @@ import com.orcamobile.core.model.PresetOptionKeys
 import com.orcamobile.core.model.PresetSelection
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintStartOptions
+import com.orcamobile.core.model.ProjectId
+import com.orcamobile.core.model.ProjectSummary
 import com.orcamobile.core.model.SavedPrinter
 import com.orcamobile.core.model.SettingsEdits
 import com.orcamobile.core.model.SliceEvent
@@ -103,7 +106,14 @@ class HomeViewModelTest {
         imports: ModelImportRepository = FakeImports(Result.success("/models/benchy.stl")),
     ): HomeViewModel {
         val picker = PresetPicker(FakePresets(), settings)
-        return HomeViewModel(GetEngineStatusUseCase(FixedEngine(status)), picker, imports, samples, updates, PresetSwitcher(picker, printSettings, optionCatalog), settings, watchPrinter, FakePresets())
+        return HomeViewModel(GetEngineStatusUseCase(FixedEngine(status)), picker, imports, samples, updates, PresetSwitcher(picker, printSettings, optionCatalog), settings, watchPrinter, FakePresets(), NoProjects)
+    }
+
+    /** No engine projects: the showcase stays empty. */
+    private object NoProjects : ProjectRepository {
+        override suspend fun load(path: String): Result<ProjectSummary> = Result.failure(UnsupportedOperationException())
+        override suspend fun centerOn(id: ProjectId, x: Double, y: Double) = Unit
+        override fun release(id: ProjectId) = Unit
     }
 
     /** No changed settings: preset changes never ask. */

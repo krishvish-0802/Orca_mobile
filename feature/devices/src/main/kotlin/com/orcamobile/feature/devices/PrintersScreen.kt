@@ -1,6 +1,7 @@
 package com.orcamobile.feature.devices
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -37,6 +38,7 @@ import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.theme.rise
 import com.orcamobile.core.model.HeaterKind
 import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SendStatus
@@ -101,8 +103,11 @@ fun PrintersScreen(
                 if (state.sends.isNotEmpty()) {
                     item(key = "sends") { SendsCard(state.sends, onIntent) }
                 }
-                items(state.printers, key = { it.printer.id }) { card ->
-                    PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
+                itemsIndexed(state.printers, key = { _, card -> card.printer.id }) { index, card ->
+                    // Each rises in after the one before; added, removed or reordered, they glide.
+                    Box(Modifier.animateItem().rise(index)) {
+                        PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
+                    }
                 }
             }
         }

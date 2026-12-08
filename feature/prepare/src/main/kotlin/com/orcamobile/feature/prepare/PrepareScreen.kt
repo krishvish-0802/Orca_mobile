@@ -65,6 +65,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -116,9 +117,12 @@ import com.orcamobile.core.designsystem.component.rememberAskForNotifications
 import com.orcamobile.core.designsystem.glass.GlassIconButton
 import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.LocalGlassBackdrop
 import com.orcamobile.core.designsystem.glass.ProgressiveFrost
 import com.orcamobile.core.designsystem.glass.bleed
 import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.glass.glassSource
+import com.orcamobile.core.designsystem.glass.rememberGlassSource
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.designsystem.layout.PlateSplit
@@ -582,6 +586,10 @@ fun PrepareScreen(
     LaunchedEffect(plateCovered) {
         if (plateCovered) stillRequest++ else plateStill = null
     }
+    // The glass here sees the plate's frost (the plate itself, a GL surface, can't be seen
+    // through): over the frost it bends that; over the clear plate it's a tinted pane.
+    val plateGlass = rememberGlassSource()
+    CompositionLocalProvider(LocalGlassBackdrop provides plateGlass) {
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -790,7 +798,7 @@ fun PrepareScreen(
                         feather = feather,
                         across = wide,
                         reverse = wide,
-                        modifier = bleedArea,
+                        modifier = bleedArea.glassSource(plateGlass),
                     )
                 }
                 // An empty plate asks for something to print, in its lower half; the upper shows the plate
@@ -972,6 +980,7 @@ fun PrepareScreen(
             }
         }
         }
+    }
     }
     if (presetsOpen) {
         ModalBottomSheet(onDismissRequest = { presetsOpen = false }) {

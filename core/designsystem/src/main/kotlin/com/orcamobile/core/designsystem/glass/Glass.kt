@@ -1,7 +1,6 @@
 package com.orcamobile.core.designsystem.glass
 
-import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazeInputScale
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -42,32 +42,38 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.designsystem.theme.OrcaMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 
 /**
- * What glass laid over it frosts: content marked with [glassSource]. (Views of
- * their own, a GL surface or a web page, aren't seen through; glass over them
- * is tinted instead.)
+ * What glass laid over it sees: content marked with [glassSource], recorded as
+ * a layer the glass draws blurred and bent at its edges. (Views of their own,
+ * a GL surface or a web page, aren't recorded: glass over them is tinted.)
  */
 @Stable
-class GlassSource internal constructor(internal val haze: HazeState)
+class GlassSource internal constructor(internal val layer: LayerBackdrop)
 
 @Composable
 fun rememberGlassSource(): GlassSource {
-    return remember { GlassSource(HazeState()) }
+    val layer = rememberLayerBackdrop()
+    return remember(layer) { GlassSource(layer) }
 }
 
-/** Marks this content as what glass over it (from [source]) shows, frosted. */
-fun Modifier.glassSource(source: GlassSource): Modifier = hazeSource(source.haze)
+/** Marks this content as what glass over it (from [source]) shows. */
+fun Modifier.glassSource(source: GlassSource): Modifier = layerBackdrop(source.layer)
 
 /** The backdrop glass frosts by default: the app's [GlassBackdrop]. */
 val LocalGlassBackdrop = staticCompositionLocalOf<GlassSource?> { null }
@@ -136,23 +142,55 @@ private fun octagon(centre: Offset, radius: Float, spin: Float): Path = Path().a
 }
 
 /**
- * Frosted glass of [shape]: what's behind ([source], the app's backdrop by
- * default) blurred and tinted ([tint], the surface colour by default), a
- * sheen across its top and a hairline rim catching the light. A live blur
- * redraws with everything under it, every frame, so only what floats over
- * moving content asks for it ([blur]: the bars, the edge panel); the rest is
- * tint only, which looks the same over the still backdrop and costs nothing.
+ * Liquid glass of [shape]: what's behind ([source], the page's backdrop by
+ * default) seen through it, lightly blurred (more with [blur], for what floats
+ * over moving content), its colour lifted, and bent at the edges as light is
+ * through a thick pane ([lens]), with a hairline of light running round its
+ * rim. Tinted with [tint] (the surface colour by default). Without a source
+ * (over a GL surface or a web page, which can't be seen through) or before
+ * Android 12, it's a tinted pane with a sheen and a lit rim instead.
  */
-@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun Modifier.glass(
     shape: Shape,
     tint: Color = Color.Unspecified,
     blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
+    lens: Boolean = true,
 ): Modifier {
     val colors = MaterialTheme.colorScheme
     val dark = colors.isDark
+    if (source != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val fill = if (tint.isSpecified) tint else colors.surface.copy(alpha = if (dark) 0.3f else 0.36f)
+        val rim = Color.White.copy(alpha = if (dark) 0.1f else 0.3f)
+        return this
+            .drawBackdrop(
+                backdrop = source.layer,
+                shape = { shape },
+                effects = {
+                    vibrancy()
+                    blur((if (blur) FLOATING_BLUR else RESTING_BLUR).toPx())
+                    if (lens && shape is CornerBasedShape) {
+                        // The bend: over a band along the edge, its depth in proportion to the piece.
+                        val side = size.minDimension
+                        lens(
+                            refractionHeight = (side * 0.24f).coerceAtMost(LENS_BAND.toPx()),
+                            refractionAmount = (side * 0.42f).coerceAtMost(LENS_DEPTH.toPx()),
+                            chromaticAberration = true,
+                        )
+                    }
+                },
+                highlight = { Highlight.Default.copy(alpha = if (dark) 0.6f else 0.9f) },
+                shadow = if (blur) {
+                    { Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (dark) 0.3f else 0.12f)) }
+                } else {
+                    null
+                },
+                onDrawSurface = { drawRect(fill) },
+            )
+            .clip(shape)
+            .border(0.75.dp, rim, shape)
+    }
     val fill = if (tint.isSpecified) tint else colors.surface.copy(alpha = if (dark) 0.46f else 0.58f)
     val sheen = Color.White.copy(alpha = if (dark) 0.06f else 0.22f)
     val rim = Brush.linearGradient(
@@ -162,30 +200,22 @@ fun Modifier.glass(
             Color.White.copy(alpha = if (dark) 0.14f else 0.38f),
         ),
     )
-    val backdrop = source?.takeIf { blur }
     return this
         .clip(shape)
-        .then(
-            if (backdrop != null) {
-                Modifier.hazeEffect(backdrop.haze) {
-                    // Blurred from a third of the resolution: a blur hides the difference, and it's
-                    // a ninth of the pixels to draw each frame.
-                    inputScale = HazeInputScale.Auto
-                    backgroundColor = colors.background
-                    tints = listOf(HazeTint(fill))
-                    blurRadius = 26.dp
-                    noiseFactor = 0.05f
-                    fallbackTint = HazeTint(fill.copy(alpha = (fill.alpha + 0.3f).coerceAtMost(0.95f)))
-                }
-            } else {
-                Modifier.background(fill)
-            },
-        )
+        .background(fill)
         .drawBehind {
             drawRect(Brush.verticalGradient(0f to sheen, 0.5f to Color.Transparent))
         }
         .border(1.dp, rim, shape)
 }
+
+/** How much glass blurs what's behind: resting (a touch, the bend stays readable) or floating over moving content. */
+private val RESTING_BLUR = 3.dp
+private val FLOATING_BLUR = 12.dp
+
+/** The lens: how wide the band along the edge that bends the light, and how far it bends it, at most. */
+private val LENS_BAND = 18.dp
+private val LENS_DEPTH = 30.dp
 
 /**
  * Sinks a little while pressed and springs back with a bounce when let go;
@@ -227,6 +257,7 @@ fun GlassSurface(
     blur: Boolean = false,
     source: GlassSource? = LocalGlassBackdrop.current,
     contentAlignment: Alignment = Alignment.TopStart,
+    lens: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -236,7 +267,7 @@ fun GlassSurface(
     Box(
         modifier
             .then(if (onClick != null && enabled) Modifier.pressBounce(interaction) else Modifier)
-            .glass(shape, tint, blur, source)
+            .glass(shape, tint, blur, source, lens)
             .drawWithContent {
                 drawContent()
                 if (glow > 0f) drawRect(glowColour.copy(alpha = glowColour.alpha * glow))

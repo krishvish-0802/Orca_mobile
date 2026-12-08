@@ -141,6 +141,10 @@ public:
     // The part of the view not covered by menus (pixels; empty: all of it): the
     // scene centres in it and is framed to it. A new one frames the scene again.
     void set_focus(float left, float top, float right, float bottom);
+    // A showcase: the parts printing up from the plate (a glowing layer rising), then
+    // standing a moment and fading, the camera turning slowly all the while; switched
+    // on again, it starts over. Drawn every frame while on.
+    void set_showcase(bool on);
     // Replaces the instances on the plate (and drops a selection that no longer exists).
     void set_parts(std::vector<Part> parts);
     // The next set_parts() frames the camera on them (another plate shown);
