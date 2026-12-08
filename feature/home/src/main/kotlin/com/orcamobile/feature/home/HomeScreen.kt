@@ -137,7 +137,7 @@ fun HomeRoute(
             }
         }
     }
-    // The showcase behind: a new set of shapes each round, only while Home is on screen.
+    // The showcase behind: a new model each round, only while Home is on screen.
     val hasBed = state.bed != null
     LaunchedEffect(viewModel, lifecycle, hasBed) {
         if (!hasBed) return@LaunchedEffect
@@ -614,6 +614,7 @@ private fun HomePlate(
             bed = state.bed,
             project = state.showcase?.project,
             showcase = state.showcase?.round,
+            filamentColours = listOfNotNull(state.showcase?.let { Color(it.colour) }),
             darkScene = dark,
             focus = focus,
             snapshotRequest = request,

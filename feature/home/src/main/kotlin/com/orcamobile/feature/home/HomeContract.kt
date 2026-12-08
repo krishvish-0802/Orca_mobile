@@ -25,12 +25,12 @@ data class HomeUiState(
     val update: UpdateUiState = UpdateUiState.None,
     /** A preset change waiting on what to do with the changed settings. */
     val unsaved: UnsavedPrompt? = null,
-    /** The showcase on the plate behind: a few shapes printing (null until the first is made). */
+    /** The showcase on the plate behind: a model printing (null until the first is made). */
     val showcase: ShowcaseUi? = null,
 )
 
-/** A showcase round: the project holding its shapes, and which round it is (a new one starts over). */
-data class ShowcaseUi(val project: ProjectId, val round: Int)
+/** A showcase round: the project holding its model, which round it is (a new one starts over), its colour (ARGB). */
+data class ShowcaseUi(val project: ProjectId, val round: Int, val colour: Long)
 
 sealed interface UpdateUiState {
     data object None : UpdateUiState
@@ -77,7 +77,7 @@ sealed interface HomeIntent {
     /** Looks for a newer build (on start and when the app comes back). */
     data object CheckForUpdate : HomeIntent
 
-    /** Puts the next few shapes on the plate behind, to print. */
+    /** Puts the next model on the plate behind, to print. */
     data object NextShowcase : HomeIntent
 
     data object DownloadUpdate : HomeIntent

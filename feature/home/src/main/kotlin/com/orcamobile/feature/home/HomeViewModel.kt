@@ -17,7 +17,6 @@ import com.orcamobile.core.domain.usecase.GetEngineStatusUseCase
 import com.orcamobile.core.model.AppUpdate
 import com.orcamobile.core.model.EngineStatus
 import com.orcamobile.core.model.InstallStart
-import com.orcamobile.core.model.PrimitiveShape
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -30,7 +29,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.min
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -82,30 +80,26 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Makes the next showcase round: a few shapes in a row across the plate's
-     * middle, a different set each time; the previous round's project is let
-     * go once the new one shows.
+     * Makes the next showcase round: the next model (a vase, a toy car, a
+     * gear, …) alone in the plate's middle, in the next colour; the previous
+     * round's project is let go once the new one shows.
      */
     private fun nextShowcase() {
         val bed = _state.value.bed ?: return
         if (_state.value.engine !is EngineUiState.Ready || showcaseJob?.isActive == true) return
         showcaseJob = viewModelScope.launch {
+            val models = runCatching { samples.showcasePaths() }.getOrDefault(emptyList())
+            if (models.isEmpty()) return@launch
             val round = showcaseRound++
             val project = projects.createEmpty(SHOWCASE_NAME).getOrNull() ?: return@launch
-            val xs = bed.outline.map { it.first }
-            val ys = bed.outline.map { it.second }
-            val reach = if (xs.isEmpty()) 220.0 else min(xs.max() - xs.min(), ys.max() - ys.min())
-            val size = (reach * SHOWCASE_SIZE_SHARE).coerceIn(14.0, 48.0)
             val (cx, cy) = bed.center
-            val shapes = SHOWCASE_SETS[round % SHOWCASE_SETS.size]
-            shapes.forEachIndexed { index, shape ->
-                val x = cx + (index - (shapes.size - 1) / 2.0) * size * 1.5
-                // Staggered a little front to back, so they don't stand in a flat line.
-                val y = cy + if (index % 2 == 0) size * 0.3 else -size * 0.3
-                projects.addShape(project.id, shape, size, x, y)
+            if (projects.addFiles(project.id, listOf(models[round % models.size]), cx, cy).isFailure) {
+                projects.release(project.id)
+                return@launch
             }
             val previous = _state.value.showcase?.project
-            _state.update { it.copy(showcase = ShowcaseUi(project.id, round)) }
+            val colour = SHOWCASE_COLOURS[round % SHOWCASE_COLOURS.size]
+            _state.update { it.copy(showcase = ShowcaseUi(project.id, round, colour)) }
             if (previous != null) {
                 // Once the plate has taken the new one up.
                 delay(SHOWCASE_RELEASE_DELAY_MILLIS)
@@ -246,13 +240,16 @@ class HomeViewModel @Inject constructor(
     }
 }
 
-/** The showcase: its projects' name, the shapes of each round in turn, their size as a share of the plate, and when an old round goes. */
+/** The showcase: its projects' name, its filament colours in turn (ARGB), and when an old round goes. */
 private const val SHOWCASE_NAME = "Showcase"
-private val SHOWCASE_SETS = listOf(
-    listOf(PrimitiveShape.CYLINDER, PrimitiveShape.TORUS, PrimitiveShape.CONE),
-    listOf(PrimitiveShape.SPHERE, PrimitiveShape.CUBE, PrimitiveShape.DISC),
-    listOf(PrimitiveShape.TORUS, PrimitiveShape.CONE, PrimitiveShape.CYLINDER),
-    listOf(PrimitiveShape.CUBE, PrimitiveShape.SPHERE, PrimitiveShape.TORUS),
+private val SHOWCASE_COLOURS = listOf(
+    0xFF00AE42, // Orca green
+    0xFFE5484D, // red
+    0xFF3B82F6, // blue
+    0xFFF5B301, // amber
+    0xFF8B5CF6, // violet
+    0xFFF97316, // orange
+    0xFF14B8A6, // teal
+    0xFFE8E4DA, // ivory
 )
-private const val SHOWCASE_SIZE_SHARE = 0.17
 private const val SHOWCASE_RELEASE_DELAY_MILLIS = 1500L
