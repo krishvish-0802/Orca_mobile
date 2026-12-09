@@ -617,6 +617,10 @@ fun PrepareScreen(
                 actions = {
                     // Slicing's next step at the top right: slice, cancel (with its progress), send.
                     if (state.project != null) {
+                        // The button (44 dp) sits 4 dp in from the cluster's edge on every side, as it
+                        // does above and below (the cluster pads 2 dp round 48 dp icon buttons), so its
+                        // octagon runs parallel to the cluster's.
+                        Spacer(Modifier.width(2.dp))
                         SliceAction(state, onIntent, onSend = { sending = true })
                         Spacer(Modifier.width(4.dp))
                     }
