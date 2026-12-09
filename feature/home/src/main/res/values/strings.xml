@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_title">Orca Mobile</string>
+    <string name="home_title">OM Slicer</string>
     <string name="home_engine_loading">Loading the engine…</string>
     <string name="home_engine_unavailable">Engine unavailable: %1$s</string>
     <string name="home_printer_title">Printer</string>
@@ -20,7 +20,7 @@
     <string name="home_update_downloading">Downloading…</string>
     <string name="home_update_downloading_percent">Downloading… %1$d%%</string>
     <string name="home_update_install">Install</string>
-    <string name="home_update_permission">Allow Orca Mobile to install apps in the screen that opened, then come back and tap Install.</string>
+    <string name="home_update_permission">Allow OM Slicer to install apps in the screen that opened, then come back and tap Install.</string>
     <string name="home_update_retry">Try again</string>
     <string name="home_preset_yours">Yours</string>
     <string name="home_printer_add">Add your printer</string>

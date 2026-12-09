@@ -157,7 +157,7 @@ private fun TransferStatus(transfer: TransferUi, onDismiss: () -> Unit) {
     }
 }
 
-private const val EXPORT_NAME = "Orca Mobile presets.zip"
+private const val EXPORT_NAME = "OM Slicer presets.zip"
 
 /** One kind's changes: a name to save them under (the user's own preset's, to overwrite it) and Save. */
 @Composable
