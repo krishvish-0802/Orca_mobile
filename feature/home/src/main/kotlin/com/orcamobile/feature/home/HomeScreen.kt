@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -87,6 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.glass.GlassSource
@@ -123,6 +125,7 @@ fun HomeRoute(
     onOpenDiscover: () -> Unit = {},
     /** An empty plate, to add objects to. */
     onOpenEmptyPlate: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -176,6 +179,7 @@ fun HomeRoute(
         onOpenPrinters = onOpenPrinters,
         onOpenCalibration = onOpenCalibration,
         onOpenDiscover = onOpenDiscover,
+        onOpenAbout = onOpenAbout,
     )
 }
 
@@ -198,6 +202,7 @@ fun HomeScreen(
     onOpenPrinters: () -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenDiscover: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     // The glass here sees the plate's frost (the plate itself, a GL surface, can't be seen through).
@@ -242,6 +247,18 @@ fun HomeScreen(
                             onOpenSettings = onOpenSettings,
                             onOpenCalibration = onOpenCalibration,
                             onOpenSetup = onOpenSetup,
+                        )
+                    }
+                    // What it is and its licences, small, under everything.
+                    TextButton(
+                        onClick = onOpenAbout,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).height(32.dp).rise(3),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.home_about),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else {

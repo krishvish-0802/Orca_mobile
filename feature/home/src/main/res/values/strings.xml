@@ -47,4 +47,20 @@
     <string name="home_calibrate">Calibrate</string>
     <string name="home_setup">Setup</string>
     <string name="home_empty_plate_hint_wide">Tap the plate to start building</string>
+    <string name="home_about">About OM Slicer · licences</string>
+    <string name="about_title">About</string>
+    <string name="about_back">Back</string>
+    <string name="about_mark">OM</string>
+    <string name="about_name">OM Slicer · Orca Mobile Slicer</string>
+    <string name="about_build">Build %1$s</string>
+    <string name="about_engine_title">Built on OrcaSlicer</string>
+    <string name="about_engine_body">OM Slicer slices with OrcaSlicer\'s engine, running on your phone: the same profiles, settings and G-code. OrcaSlicer is by SoftFever and its contributors, and grew from Bambu Studio, PrusaSlicer and Slic3r. OM Slicer is an independent app, not made or endorsed by the OrcaSlicer project.</string>
+    <string name="about_engine_link">OrcaSlicer\'s source</string>
+    <string name="about_licence_title">Free software</string>
+    <string name="about_licence_body">OM Slicer is free software under the GNU Affero General Public License, version 3, as OrcaSlicer is. You may use, study, share and change it; whoever shares it, changed or not, must share its source under the same licence. Its full source is public.</string>
+    <string name="about_source_link">OM Slicer\'s source</string>
+    <string name="about_licence_link">The licence (AGPL-3.0)</string>
+    <string name="about_libraries_title">Made with</string>
+    <string name="about_libraries_body">The engine: Boost, Eigen, CGAL, Intel oneTBB, Open CASCADE, Clipper, NLopt, Qhull, cereal, libnoise, Expat, zlib, libpng, libcurl and OpenSSL. The app: Kotlin, Jetpack Compose, Hilt, OkHttp, kotlinx.serialization and Backdrop (liquid glass, by Kyant). Each under its own licence.</string>
+    <string name="about_warranty">Without any warranty, as the licence says. Check what you print before leaving it to the printer.</string>
 </resources>

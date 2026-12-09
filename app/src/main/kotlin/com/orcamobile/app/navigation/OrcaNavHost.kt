@@ -68,6 +68,7 @@ import com.orcamobile.feature.devices.PrinterRoute
 import com.orcamobile.feature.devices.PrintersRoute
 import com.orcamobile.feature.discover.DiscoverRoute
 import com.orcamobile.feature.home.HomeRoute
+import com.orcamobile.feature.home.about.AboutScreen
 import com.orcamobile.feature.prepare.NEW_PLATE
 import com.orcamobile.feature.prepare.PREPARE_MODEL_PATH_ARG
 import com.orcamobile.feature.prepare.PrepareRoute
@@ -93,6 +94,7 @@ private object Routes {
     const val ADD_PRINTER = "printers/add"
     const val EDIT_PRINTER = "printers/edit/{$DEVICES_PRINTER_ARG}"
     const val CALIBRATION = "calibration"
+    const val ABOUT = "about"
     const val DISCOVER_ARG = "link"
     const val DISCOVER = "discover?$DISCOVER_ARG={$DISCOVER_ARG}"
 
@@ -168,8 +170,10 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
                 onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
                 onOpenDiscover = { goToTab(Routes.discover()) },
                 onOpenEmptyPlate = { navController.navigate(Routes.prepare(NEW_PLATE)) },
+                onOpenAbout = { navController.navigate(Routes.ABOUT) },
             )
         }
+        page(Routes.ABOUT) { AboutScreen(onBack = { navController.popBackStack() }) }
         page(
             Routes.DISCOVER,
             arguments = listOf(navArgument(Routes.DISCOVER_ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
