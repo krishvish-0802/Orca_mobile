@@ -23,7 +23,7 @@ env:
 jobs:
   engine:
     name: Dependencies, engine and APK (${{ matrix.abi }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -211,7 +211,7 @@ jobs:
   emulator-smoke:
     name: Slice on an Android emulator (x86_64)
     needs: engine
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -264,7 +264,7 @@ jobs:
     name: Publish the latest build
     needs: [engine, emulator-smoke]
     if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/milestone-') || github.ref == 'refs/heads/ui-changes') && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:
