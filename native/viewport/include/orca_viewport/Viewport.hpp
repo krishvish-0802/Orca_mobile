@@ -253,6 +253,9 @@ public:
     void zoom(float factor, float focus_x_px, float focus_y_px);
     // Frames the toolpaths or the model if shown, else the bed.
     void fit();
+    // Whether a gesture is moving the camera: the toolpaths are drawn lighter meanwhile,
+    // their outside only, and whole again once it stops.
+    void set_camera_moving(bool moving);
 
 private:
     struct Impl;

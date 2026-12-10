@@ -114,6 +114,8 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
 
     override fun onDetachedFromWindow() {
         showcaseTicks.stop()
+        removeCallbacks(cameraSettled)
+        cameraMoving = false
         super.onDetachedFromWindow() // stops and joins the GL thread
         stopPainting()
         stopRelief()
@@ -645,17 +647,39 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         return action(h, project).also { if (it) requestRender() }
     }
 
-    fun orbit(dx: Float, dy: Float) = gesture { NativeViewport.nativeOrbit(it, dx, dy) }
+    fun orbit(dx: Float, dy: Float) = gesture(moves = true) { NativeViewport.nativeOrbit(it, dx, dy) }
 
-    fun pan(dx: Float, dy: Float) = gesture { NativeViewport.nativePan(it, dx, dy) }
+    fun pan(dx: Float, dy: Float) = gesture(moves = true) { NativeViewport.nativePan(it, dx, dy) }
 
-    fun zoom(factor: Float, focusX: Float, focusY: Float) = gesture { NativeViewport.nativeZoom(it, factor, focusX, focusY) }
+    fun zoom(factor: Float, focusX: Float, focusY: Float) = gesture(moves = true) { NativeViewport.nativeZoom(it, factor, focusX, focusY) }
 
     fun fit() = gesture { NativeViewport.nativeFit(it) }
 
-    private inline fun gesture(action: (Long) -> Unit) {
+    private var cameraMoving = false
+
+    /** The camera has stopped: the toolpaths are drawn whole again. */
+    private val cameraSettled = Runnable {
+        cameraMoving = false
+        val h = handle
+        if (h != 0L) {
+            NativeViewport.nativeSetCameraMoving(h, false)
+            requestRender()
+        }
+    }
+
+    private inline fun gesture(moves: Boolean = false, action: (Long) -> Unit) {
         val h = handle
         if (h == 0L) return
+        if (moves) {
+            // Big prints' toolpaths draw only their outside while the camera moves, so it keeps
+            // up with the finger; whole again a moment after the last move.
+            if (!cameraMoving) {
+                cameraMoving = true
+                NativeViewport.nativeSetCameraMoving(h, true)
+            }
+            removeCallbacks(cameraSettled)
+            postDelayed(cameraSettled, CAMERA_SETTLE_MILLIS)
+        }
         action(h)
         requestRender()
     }
@@ -733,3 +757,6 @@ enum class HandleMode { MOVE, ROTATE, SCALE }
 
 /** The showcase draws at most this often: 60 a second (a little under 1/60 s, for a 120 Hz clock's jitter). */
 private const val SHOWCASE_FRAME_NANOS = 15_000_000L
+
+/** How long after the last camera move the toolpaths are drawn whole again. */
+private const val CAMERA_SETTLE_MILLIS = 160L

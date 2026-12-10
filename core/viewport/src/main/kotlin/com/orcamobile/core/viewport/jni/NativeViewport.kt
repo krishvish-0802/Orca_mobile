@@ -202,6 +202,9 @@ internal object NativeViewport {
 
     @JvmStatic external fun nativePan(handle: Long, dx: Float, dy: Float)
 
+    /** Whether a gesture is moving the camera: toolpaths are drawn lighter meanwhile. */
+    @JvmStatic external fun nativeSetCameraMoving(handle: Long, moving: Boolean)
+
     @JvmStatic external fun nativeZoom(handle: Long, factor: Float, focusX: Float, focusY: Float)
 
     @JvmStatic external fun nativeFit(handle: Long)

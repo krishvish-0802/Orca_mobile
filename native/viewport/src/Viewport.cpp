@@ -229,6 +229,7 @@ struct Viewport::Impl {
     std::array<std::size_t, 2> layer_range{0, static_cast<std::size_t>(-1)};
     ToolpathColoring coloring = ToolpathColoring::FeatureType;
     bool toolpath_view_dirty = false;
+    bool camera_moving = false;
     bool has_toolpaths = false;
     Eigen::Vector3f toolpaths_min{0, 0, 0};
     Eigen::Vector3f toolpaths_max{0, 0, 0};
@@ -489,6 +490,7 @@ void Viewport::draw()
     std::shared_ptr<const Overlay> scene_overlay;
     std::optional<CutView> cut_view;
     bool show_toolpaths = false;
+    bool camera_moving = false;
     bool dark = false;
     // The showcase: the height printed so far (none: below zero) and how opaque the parts are.
     float reveal = -1.0f;
@@ -559,6 +561,7 @@ void Viewport::draw()
         scene_overlay = d.scene_overlay;
         cut_view = d.cut_view;
         show_toolpaths = d.has_toolpaths;
+        camera_moving = d.camera_moving;
         dark = d.dark;
     }
 
@@ -644,6 +647,7 @@ void Viewport::draw()
         draw_plate(1.0f);
 
     if (show_toolpaths) {
+        d.toolpath_renderer.set_reduced_detail(camera_moving);
         d.toolpath_renderer.render(view, projection);
         if (below_bed)
             draw_plate(kPlateSeenFromBelow);
@@ -1276,6 +1280,12 @@ void Viewport::fit()
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);
     m_impl->frame_scene_locked();
+}
+
+void Viewport::set_camera_moving(bool moving)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->camera_moving = moving;
 }
 
 } // namespace orca::viewport

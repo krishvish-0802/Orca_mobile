@@ -466,6 +466,12 @@ void native_orbit(JNIEnv*, jclass, jlong handle, jfloat dx, jfloat dy)
         v->orbit(dx, dy);
 }
 
+void native_set_camera_moving(JNIEnv*, jclass, jlong handle, jboolean moving)
+{
+    if (auto* v = viewport(handle))
+        v->set_camera_moving(moving == JNI_TRUE);
+}
+
 void native_pan(JNIEnv*, jclass, jlong handle, jfloat dx, jfloat dy)
 {
     if (auto* v = viewport(handle))
@@ -657,6 +663,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeSetColoring", "(JI)V", reinterpret_cast<void*>(native_set_coloring)},
     {"nativeOrbit", "(JFF)V", reinterpret_cast<void*>(native_orbit)},
     {"nativePan", "(JFF)V", reinterpret_cast<void*>(native_pan)},
+    {"nativeSetCameraMoving", "(JZ)V", reinterpret_cast<void*>(native_set_camera_moving)},
     {"nativeZoom", "(JFFF)V", reinterpret_cast<void*>(native_zoom)},
     {"nativeFit", "(J)V", reinterpret_cast<void*>(native_fit)},
     {"nativeFrameNextParts", "(J)V", reinterpret_cast<void*>(native_frame_next_parts)},
