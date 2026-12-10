@@ -115,7 +115,7 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     override fun onDetachedFromWindow() {
         showcaseTicks.stop()
         removeCallbacks(cameraSettled)
-        cameraMoving = false
+        drawnLight = false
         super.onDetachedFromWindow() // stops and joins the GL thread
         stopPainting()
         stopRelief()
@@ -368,6 +368,8 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     fun setPreview(preview: Long, layers: IntRange?, coloring: Int) {
         val previewChanged = preview != previewHandle
         if (!previewChanged && layers == layerRange && coloring == this.coloring) return
+        // A layer slider being dragged: drawn light, as while the camera moves, until it stops.
+        if (!previewChanged && layers != layerRange && coloring == this.coloring) drawLightly()
         previewHandle = preview
         layerRange = layers
         this.coloring = coloring
@@ -655,11 +657,11 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
 
     fun fit() = gesture { NativeViewport.nativeFit(it) }
 
-    private var cameraMoving = false
+    private var drawnLight = false
 
-    /** The camera has stopped: the toolpaths are drawn whole again. */
+    /** Nothing has moved for a moment: the toolpaths are drawn whole again. */
     private val cameraSettled = Runnable {
-        cameraMoving = false
+        drawnLight = false
         val h = handle
         if (h != 0L) {
             NativeViewport.nativeSetCameraMoving(h, false)
@@ -667,19 +669,26 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         }
     }
 
+    /**
+     * Big prints' toolpaths are drawn light (their outside, as lines) while the camera or the
+     * layers shown change, so the plate keeps up with the finger; whole again a moment after the
+     * last change.
+     */
+    private fun drawLightly() {
+        val h = handle
+        if (h == 0L) return
+        if (!drawnLight) {
+            drawnLight = true
+            NativeViewport.nativeSetCameraMoving(h, true)
+        }
+        removeCallbacks(cameraSettled)
+        postDelayed(cameraSettled, CAMERA_SETTLE_MILLIS)
+    }
+
     private inline fun gesture(moves: Boolean = false, action: (Long) -> Unit) {
         val h = handle
         if (h == 0L) return
-        if (moves) {
-            // Big prints' toolpaths draw only their outside while the camera moves, so it keeps
-            // up with the finger; whole again a moment after the last move.
-            if (!cameraMoving) {
-                cameraMoving = true
-                NativeViewport.nativeSetCameraMoving(h, true)
-            }
-            removeCallbacks(cameraSettled)
-            postDelayed(cameraSettled, CAMERA_SETTLE_MILLIS)
-        }
+        if (moves) drawLightly()
         action(h)
         requestRender()
     }
