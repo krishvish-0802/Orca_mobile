@@ -518,8 +518,20 @@ fun preparePaths(paths: List<String>): String = paths.joinToString(PATH_SEPARATO
 
 internal const val PATH_SEPARATOR = "\n"
 
-/** What leaving would lose: [settingsChanges] unsaved settings changes, and the plate's edits when [plateChanged]. */
-data class LeavePrompt(val settingsChanges: Int, val plateChanged: Boolean)
+/**
+ * What leaving would lose: [settingsChanges] unsaved settings changes, the plate's edits when
+ * [plateChanged], and the slice when [slice] isn't null.
+ */
+data class LeavePrompt(val settingsChanges: Int, val plateChanged: Boolean, val slice: LeftSlice? = null)
+
+/** A slice that leaving would lose. */
+enum class LeftSlice {
+    /** Sliced, and not kept: it would be sliced again to print or export. */
+    DONE,
+
+    /** Still slicing: leaving stops it. */
+    RUNNING,
+}
 
 /** What to do with unsaved settings changes on leaving. */
 enum class LeaveChoice {

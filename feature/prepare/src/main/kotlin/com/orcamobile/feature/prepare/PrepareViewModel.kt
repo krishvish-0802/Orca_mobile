@@ -282,9 +282,10 @@ class PrepareViewModel @Inject constructor(
             is PrepareIntent.SelectFilament -> changePreset(PresetChange.Filament(intent.slot, intent.filament))
             is PrepareIntent.ResolveUnsaved -> resolveUnsaved(intent.choice)
             PrepareIntent.Leave -> {
-                // The plate's edits are lost on leaving (projects aren't saved yet); settings changes can be kept.
-                val prompt = _state.value.let { LeavePrompt(it.changedSettings, it.plateEdited) }
-                if (prompt.settingsChanges > 0 || prompt.plateChanged) {
+                // The plate's edits and its slice are lost on leaving (projects aren't saved yet);
+                // settings changes can be kept.
+                val prompt = _state.value.let { LeavePrompt(it.changedSettings, it.plateEdited, it.leftSlice()) }
+                if (prompt.settingsChanges > 0 || prompt.plateChanged || prompt.slice != null) {
                     _state.update { it.copy(leaving = prompt) }
                 } else {
                     viewModelScope.launch { _events.send(PrepareEvent.Left) }
@@ -1239,4 +1240,11 @@ class PrepareViewModel @Inject constructor(
 
         val DEFAULT_BED = BedShape(listOf(0.0 to 0.0, 220.0 to 0.0, 220.0 to 220.0, 0.0 to 220.0), 250.0)
     }
+}
+
+/** The slice leaving would lose: one running, or a finished one on any plate. */
+private fun PrepareUiState.leftSlice(): LeftSlice? = when {
+    slice is SliceUiState.Running || slicingAll != null -> LeftSlice.RUNNING
+    slice is SliceUiState.Done || slicedPlates.isNotEmpty() -> LeftSlice.DONE
+    else -> null
 }

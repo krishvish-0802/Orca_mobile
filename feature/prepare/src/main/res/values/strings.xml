@@ -533,7 +533,10 @@
     <string name="prepare_leave_discard">Discard</string>
     <string name="prepare_leave_plate_title">Leave this plate?</string>
     <string name="prepare_leave_plate_body">The plate has changes that aren\'t saved (moves, turns, cuts, paint). Save the project to keep them, or they\'re lost when you leave.</string>
+    <string name="prepare_leave_sliced_body">The slice isn\'t kept: you\'d slice again to print or export it.</string>
+    <string name="prepare_leave_slicing_body">Slicing is still running. Leaving stops it.</string>
     <string name="prepare_leave_go">Leave without saving</string>
+    <string name="prepare_leave">Leave</string>
     <string name="prepare_leave_save_project">Save project</string>
     <string name="prepare_project_menu">Project</string>
     <string name="prepare_project_save">Save project</string>

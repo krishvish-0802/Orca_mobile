@@ -525,6 +525,11 @@ private fun LeaveDialog(prompt: LeavePrompt, onChoice: (LeaveChoice?) -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (prompt.plateChanged) Text(stringResource(R.string.prepare_leave_plate_body))
+                when (prompt.slice) {
+                    LeftSlice.DONE -> Text(stringResource(R.string.prepare_leave_sliced_body))
+                    LeftSlice.RUNNING -> Text(stringResource(R.string.prepare_leave_slicing_body))
+                    null -> Unit
+                }
                 if (settings > 0) Text(pluralStringResource(R.plurals.prepare_leave_body, settings, settings))
             }
         },
@@ -538,7 +543,9 @@ private fun LeaveDialog(prompt: LeavePrompt, onChoice: (LeaveChoice?) -> Unit) {
                     TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(R.string.prepare_leave_keep)) }
                     TextButton(onClick = { onChoice(LeaveChoice.DISCARD) }) { Text(stringResource(R.string.prepare_leave_discard)) }
                 } else {
-                    TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(R.string.prepare_leave_go)) }
+                    // Nothing to save when only the slice would go.
+                    val leave = if (prompt.plateChanged) R.string.prepare_leave_go else R.string.prepare_leave
+                    TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(leave)) }
                 }
                 TextButton(onClick = { onChoice(null) }) { Text(stringResource(R.string.prepare_leave_stay)) }
             }

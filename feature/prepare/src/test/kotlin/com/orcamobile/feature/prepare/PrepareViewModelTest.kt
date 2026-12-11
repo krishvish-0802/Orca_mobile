@@ -1054,6 +1054,22 @@ class PrepareViewModelTest {
     }
 
     @Test
+    fun `leaving after slicing asks first, as the slice would be lost`() = kotlinx.coroutines.test.runTest {
+        val vm = viewModel(FakeProjects(Result.success(project)), FakeSettings(selection))
+        vm.onIntent(PrepareIntent.Slice)
+        assertIs<SliceUiState.Done>(vm.state.value.slice)
+
+        vm.onIntent(PrepareIntent.Leave)
+        assertEquals(LeavePrompt(settingsChanges = 0, plateChanged = false, slice = LeftSlice.DONE), vm.state.value.leaving)
+        // Stay, then leave.
+        vm.onIntent(PrepareIntent.ConfirmLeave(null))
+        assertNull(vm.state.value.leaving)
+        vm.onIntent(PrepareIntent.Leave)
+        vm.onIntent(PrepareIntent.ConfirmLeave(LeaveChoice.KEEP))
+        assertEquals(PrepareEvent.Left, vm.events.first())
+    }
+
+    @Test
     fun `leaving after editing the plate warns the edits will be lost`() = kotlinx.coroutines.test.runTest {
         val vm = viewModel(FakeProjects(Result.success(project)), FakeSettings(selection))
         vm.onIntent(PrepareIntent.Arrange)
