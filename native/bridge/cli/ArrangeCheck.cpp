@@ -48,10 +48,28 @@ int run_arrange_check(const std::string& model_path)
     const engine::PlateChange change = engine::arrange(*project, engine::PlateConfig{}, engine::ArrangeOptions{}, nullptr);
 
     std::vector<Slic3r::Polygon> outlines;
+    // Where each piece went, for reading a failure: its offset, its outline from its vertices
+    // and the one OrcaSlicer gives the arranger (both in mm, as boxes), and that one's corners.
+    std::ostringstream details;
+    auto box = [](const Slic3r::Polygon& outline) {
+        std::ostringstream out;
+        if (outline.points.empty())
+            return std::string("null");
+        const Slic3r::BoundingBox b = outline.bounding_box();
+        out << "[" << Slic3r::unscale<double>(b.min.x()) << "," << Slic3r::unscale<double>(b.min.y()) << ","
+            << Slic3r::unscale<double>(b.max.x()) << "," << Slic3r::unscale<double>(b.max.y()) << "]";
+        return out.str();
+    };
     project->inspect([&](const Slic3r::Model& model) {
         for (const Slic3r::ModelObject* object : model.objects)
-            for (const Slic3r::ModelInstance* instance : object->instances)
+            for (const Slic3r::ModelInstance* instance : object->instances) {
                 outlines.push_back(placed_outline(*object, *instance));
+                Slic3r::Polygon reported = object->convex_hull_2d(instance->get_matrix());
+                details << (details.tellp() > 0 ? "," : "") << "{\"name\":\"" << object->name << "\",\"offset\":["
+                        << instance->get_offset().x() << "," << instance->get_offset().y() << "],\"vertices\":"
+                        << box(outlines.back()) << ",\"orca\":" << box(reported) << ",\"orcaCorners\":"
+                        << reported.points.size() << "}";
+            }
     });
 
     std::ostringstream overlaps;
@@ -68,7 +86,7 @@ int run_arrange_check(const std::string& model_path)
         }
 
     std::cout << "{\"pieces\":" << pieces << ",\"placed\":" << change.placed << ",\"notPlaced\":" << change.not_placed
-              << ",\"overlaps\":[" << overlaps.str() << "]}\n";
+              << ",\"overlaps\":[" << overlaps.str() << "],\"pieces_at\":[" << details.str() << "]}\n";
     return overlap_count == 0 && change.placed == pieces ? 0 : 1;
 }
 
