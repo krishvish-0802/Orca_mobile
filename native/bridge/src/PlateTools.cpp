@@ -151,7 +151,7 @@ ArrangePolygon instance_outline(Slic3r::ModelInstance* instance, const DynamicPr
     if (points.size() >= 3 && std::abs(item.poly.contour.area()) >= min_area)
         return item;
 
-    const Slic3r::Vec2d a = points.empty() ? Slic3r::Vec2d::Zero() : points.front().cast<double>();
+    const Slic3r::Vec2d a = points.empty() ? Slic3r::Vec2d(Slic3r::Vec2d::Zero()) : Slic3r::Vec2d(points.front().cast<double>());
     Slic3r::Vec2d b = a;
     for (const Slic3r::Point& point : points)
         if ((point.cast<double>() - a).squaredNorm() > (b - a).squaredNorm())
