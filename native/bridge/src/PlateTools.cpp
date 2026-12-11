@@ -327,9 +327,9 @@ PlateChange arrange_plates(Project& project, const PlateConfig& plate_config, co
         const Slic3r::Points bed = Slic3r::arrangement::get_shrink_bedpts(&config, params);
         Slic3r::arrangement::arrange(selected, fixed, bed, params);
 
-        // The nester may hand items back in packing order.
-        std::sort(selected.begin(), selected.end(),
-                  [](const ArrangePolygon& a, const ArrangePolygon& b) { return a.itemid < b.itemid; });
+        // Each result stays at its item's index, matching instances[]. The nester renumbers
+        // itemid in packing order (largest first), so sorting by it, as the desktop does (its
+        // items carry their own setters), would hand each instance another one's place.
         const bool nothing_arranged = std::none_of(selected.begin(), selected.end(),
                                                    [](const ArrangePolygon& item) { return item.is_arranged(); });
         if (nothing_arranged) {
