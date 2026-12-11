@@ -7,6 +7,8 @@
 
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Geometry.hpp"
+#include "libslic3r/Geometry/ConvexHull.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Polyline.hpp"
 #include "orca_engine/PlateTools.hpp"
@@ -15,15 +17,26 @@
 namespace orca::cli {
 namespace {
 
-// A piece's outline from above, where it now stands. A flat upright piece is a line from
-// above; it is widened a little so that crossing it still counts.
+// A piece's outline from above, where it now stands: the hull of its parts' vertices, taken
+// apart from the arranger's own outlines. A flat upright piece is a line from above; it is
+// widened a little so that crossing it still counts.
 Slic3r::Polygon placed_outline(const Slic3r::ModelObject& object, const Slic3r::ModelInstance& instance)
 {
-    Slic3r::Polygon hull = object.convex_hull_2d(instance.get_matrix());
+    Slic3r::Points points;
+    for (const Slic3r::ModelVolume* volume : object.volumes) {
+        if (!volume->is_model_part())
+            continue;
+        const Slic3r::Transform3d matrix = instance.get_matrix() * volume->get_matrix();
+        for (const auto& vertex : volume->mesh().its.vertices) {
+            const Slic3r::Vec3d p = matrix * vertex.cast<double>();
+            points.emplace_back(Slic3r::scaled(p.x()), Slic3r::scaled(p.y()));
+        }
+    }
+    Slic3r::Polygon hull = Slic3r::Geometry::convex_hull(std::move(points));
     if (hull.points.size() >= 3 && std::abs(hull.area()) > Slic3r::scaled<double>(0.01) * Slic3r::scaled<double>(0.01))
         return hull;
-    const Slic3r::Polygons strip = Slic3r::offset(Slic3r::Polyline(hull.points), float(Slic3r::scaled(0.05)));
-    return strip.empty() ? hull : strip.front();
+    const Slic3r::Polygons widened = Slic3r::offset(Slic3r::Polyline(hull.points), float(Slic3r::scaled(0.05)));
+    return widened.empty() ? hull : widened.front();
 }
 
 } // namespace

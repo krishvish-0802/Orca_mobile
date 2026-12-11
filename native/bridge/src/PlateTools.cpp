@@ -19,6 +19,7 @@
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry.hpp"
+#include "libslic3r/Geometry/ConvexHull.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/Orient.hpp"
@@ -138,19 +139,38 @@ void add_wipe_tower(const std::optional<WipeTowerPlacement>& tower, ArrangePolyg
 // Half the width given to a part whose outline from above has no area: 0.1 mm.
 constexpr double FLAT_OUTLINE_HALF_WIDTH_MM = 0.1;
 
-// An instance's outline for the arranger, never without area. A part that is flat and
-// upright (a zero-thickness panel, common in low-poly models) is a line from above; the
-// arranger drops such an item without a word, and every result after it then lands on the
-// wrong part, piling parts on each other. A line becomes a thin strip along it, a point a
-// small square.
-ArrangePolygon instance_outline(Slic3r::ModelInstance* instance, const DynamicPrintConfig& config)
+bool has_area(const Slic3r::Polygon& outline)
 {
-    ArrangePolygon item = Slic3r::get_instance_arrange_poly(instance, config);
-    Slic3r::Points& points = item.poly.contour.points;
     const double min_area = scaled<double>(FLAT_OUTLINE_HALF_WIDTH_MM) * scaled<double>(FLAT_OUTLINE_HALF_WIDTH_MM);
-    if (points.size() >= 3 && std::abs(item.poly.contour.area()) >= min_area)
-        return item;
+    return outline.points.size() >= 3 && std::abs(outline.area()) >= min_area;
+}
 
+// The outline from above of the instance's parts' vertices, in the frame the arranger
+// works in (ModelInstance::get_arrange_polygon: no turn about Z, no move in X/Y).
+Slic3r::Polygon vertex_outline(const Slic3r::ModelInstance& instance)
+{
+    Slic3r::Geometry::Transformation frame(instance.get_transformation());
+    Slic3r::Vec3d rotation = frame.get_rotation();
+    rotation.z() = 0.;
+    frame.set_offset(instance.get_offset().z() * Slic3r::Vec3d::UnitZ());
+    frame.set_rotation(rotation);
+    Slic3r::Points points;
+    for (const Slic3r::ModelVolume* volume : instance.get_object()->volumes) {
+        if (!volume->is_model_part())
+            continue;
+        const Slic3r::Transform3d matrix = frame.get_matrix() * volume->get_matrix();
+        for (const auto& vertex : volume->mesh().its.vertices) {
+            const Slic3r::Vec3d p = matrix * vertex.cast<double>();
+            points.emplace_back(scaled(p.x()), scaled(p.y()));
+        }
+    }
+    return Slic3r::Geometry::convex_hull(std::move(points));
+}
+
+// A strip FLAT_OUTLINE_HALF_WIDTH_MM to each side of the line through an outline's two
+// farthest points; a small square for a point.
+Slic3r::Polygon strip(const Slic3r::Points& points)
+{
     const Slic3r::Vec2d a = points.empty() ? Slic3r::Vec2d(Slic3r::Vec2d::Zero()) : Slic3r::Vec2d(points.front().cast<double>());
     Slic3r::Vec2d b = a;
     for (const Slic3r::Point& point : points)
@@ -165,7 +185,21 @@ ArrangePolygon instance_outline(Slic3r::ModelInstance* instance, const DynamicPr
     const Slic3r::Vec2d start = a - along * half;
     const Slic3r::Vec2d end = b + along * half;
     auto point = [](const Slic3r::Vec2d& v) { return Slic3r::Point(coord_t(std::llround(v.x())), coord_t(std::llround(v.y()))); };
-    item.poly.contour = Slic3r::Polygon({point(start - across), point(end - across), point(end + across), point(start + across)});
+    return Slic3r::Polygon({point(start - across), point(end - across), point(end + across), point(start + across)});
+}
+
+// An instance's outline for the arranger, never without area. A part that is flat and
+// upright (a zero-thickness panel, common in low-poly models) has no 3D hull, so no outline
+// from OrcaSlicer, or a line; the arranger drops such an item without a word, and every
+// result after it then lands on the wrong part, piling parts on each other. Such a part's
+// outline is taken from its vertices instead, and a line becomes a thin strip along it.
+ArrangePolygon instance_outline(Slic3r::ModelInstance* instance, const DynamicPrintConfig& config)
+{
+    ArrangePolygon item = Slic3r::get_instance_arrange_poly(instance, config);
+    if (has_area(item.poly.contour))
+        return item;
+    Slic3r::Polygon outline = vertex_outline(*instance);
+    item.poly.contour = has_area(outline) ? std::move(outline) : strip(outline.points);
     return item;
 }
 
