@@ -135,6 +135,40 @@ void add_wipe_tower(const std::optional<WipeTowerPlacement>& tower, ArrangePolyg
     fixed.push_back(std::move(item));
 }
 
+// Half the width given to a part whose outline from above has no area: 0.1 mm.
+constexpr double FLAT_OUTLINE_HALF_WIDTH_MM = 0.1;
+
+// An instance's outline for the arranger, never without area. A part that is flat and
+// upright (a zero-thickness panel, common in low-poly models) is a line from above; the
+// arranger drops such an item without a word, and every result after it then lands on the
+// wrong part, piling parts on each other. A line becomes a thin strip along it, a point a
+// small square.
+ArrangePolygon instance_outline(Slic3r::ModelInstance* instance, const DynamicPrintConfig& config)
+{
+    ArrangePolygon item = Slic3r::get_instance_arrange_poly(instance, config);
+    Slic3r::Points& points = item.poly.contour.points;
+    const double min_area = scaled<double>(FLAT_OUTLINE_HALF_WIDTH_MM) * scaled<double>(FLAT_OUTLINE_HALF_WIDTH_MM);
+    if (points.size() >= 3 && std::abs(item.poly.contour.area()) >= min_area)
+        return item;
+
+    const Slic3r::Vec2d a = points.empty() ? Slic3r::Vec2d::Zero() : points.front().cast<double>();
+    Slic3r::Vec2d b = a;
+    for (const Slic3r::Point& point : points)
+        if ((point.cast<double>() - a).squaredNorm() > (b - a).squaredNorm())
+            b = point.cast<double>();
+    const double half = scaled<double>(FLAT_OUTLINE_HALF_WIDTH_MM);
+    Slic3r::Vec2d along = b - a;
+    if (along.norm() < half)
+        along = Slic3r::Vec2d(1., 0.);
+    along.normalize();
+    const Slic3r::Vec2d across(-along.y() * half, along.x() * half);
+    const Slic3r::Vec2d start = a - along * half;
+    const Slic3r::Vec2d end = b + along * half;
+    auto point = [](const Slic3r::Vec2d& v) { return Slic3r::Point(coord_t(std::llround(v.x())), coord_t(std::llround(v.y()))); };
+    item.poly.contour = Slic3r::Polygon({point(start - across), point(end - across), point(end + across), point(start + across)});
+    return item;
+}
+
 // Where an item packed onto logical bed `bed_idx` goes: that many bed widths to
 // the right, where the desktop would put its next plates.
 coord_t bed_stride(const Slic3r::Points& bed)
@@ -244,7 +278,7 @@ PlateChange arrange_plates(Project& project, const PlateConfig& plate_config, co
             for (Slic3r::ModelInstance* instance : object->instances) {
                 if (!all_plates && plates.plate_of(*instance) != plates.current())
                     continue;
-                ArrangePolygon item = Slic3r::get_instance_arrange_poly(instance, config);
+                ArrangePolygon item = instance_outline(instance, config);
                 item.bed_idx = 0;
                 item.itemid = int(selected.size());
                 selected.push_back(std::move(item));
@@ -336,14 +370,14 @@ PlateChange add_copies(Project& project, const InstanceRef& source, std::optiona
             for (Slic3r::ModelInstance* instance : o->instances) {
                 if (plates.plate_of(*instance) != plates.current())
                     continue;
-                ArrangePolygon item = Slic3r::get_instance_arrange_poly(instance, config);
+                ArrangePolygon item = instance_outline(instance, config);
                 item.bed_idx = 0;
                 fixed.push_back(std::move(item));
             }
         add_exclude_areas(config, fixed);
         add_wipe_tower(tower, fixed);
 
-        const ArrangePolygon pattern = Slic3r::get_instance_arrange_poly(original, config);
+        const ArrangePolygon pattern = instance_outline(original, config);
         std::size_t wanted = count.value_or(0);
         if (!count) {
             // FillBedJob::prepare(): as many as the free area could hold, at best.
