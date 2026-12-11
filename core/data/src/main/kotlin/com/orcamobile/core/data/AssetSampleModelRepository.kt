@@ -18,6 +18,8 @@ class AssetSampleModelRepository @Inject constructor(
 
     override suspend fun calibrationCubePath(): String = materialize(CALIBRATION_CUBE)
 
+    override suspend fun showcasePaths(): List<String> = SHOWCASE.map { materialize("$SHOWCASE_DIR/$it") }
+
     private suspend fun materialize(assetName: String): String = withContext(dispatchers.io) {
         val target = File(context.filesDir, assetName)
         if (!target.exists()) {
@@ -33,5 +35,9 @@ class AssetSampleModelRepository @Inject constructor(
 
     private companion object {
         const val CALIBRATION_CUBE = "samples/calibration_cube_20mm.stl"
+
+        /** Made by tools/showcase/generate_showcase_models.py; a new set goes in a new folder. */
+        const val SHOWCASE_DIR = "showcase/v1"
+        val SHOWCASE = listOf("vase.stl", "car.stl", "gear.stl", "rocket.stl", "nut.stl", "robot.stl", "pulley.stl", "faceted_vase.stl")
     }
 }

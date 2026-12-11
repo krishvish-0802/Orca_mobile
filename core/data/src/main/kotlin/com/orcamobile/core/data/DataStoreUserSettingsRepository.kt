@@ -9,7 +9,9 @@ import com.orcamobile.core.domain.model.UserSettingsRepository
 import com.orcamobile.core.model.BuildPlateSide
 import com.orcamobile.core.model.PresetSelection
 import com.orcamobile.core.model.PrintStartOptions
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -64,6 +66,12 @@ class DataStoreUserSettingsRepository @Inject constructor(
     }
 
     /** Finished, or never needed: a selection saved before the setup existed. */
+    override val darkBuildArea: Flow<Boolean> = store.data.map { it[DARK_BUILD_AREA] ?: true }
+
+    override suspend fun saveDarkBuildArea(dark: Boolean) {
+        store.edit { it[DARK_BUILD_AREA] = dark }
+    }
+
     override suspend fun setupDone(): Boolean {
         val prefs = store.data.first()
         return prefs[SETUP_DONE] ?: (prefs[VENDOR] != null)
@@ -84,6 +92,7 @@ class DataStoreUserSettingsRepository @Inject constructor(
 
     private companion object {
         val SETUP_DONE = booleanPreferencesKey("setup_done")
+        val DARK_BUILD_AREA = booleanPreferencesKey("dark_build_area")
         fun shownFilamentsKey(printer: String) = stringPreferencesKey("shown_filaments/$printer")
 
         // Preset names may contain commas and spaces, never this control character.

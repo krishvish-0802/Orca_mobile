@@ -21,6 +21,8 @@ turbine = "1.2.0"
 okhttp = "4.12.0"
 datastore = "1.1.7"
 navigation = "2.8.9"
+# Frosted glass (backdrop blur) for Compose; 1.7.0 is the line built on Compose 1.9 / Kotlin 2.2.20.
+backdrop = "1.0.0"
 
 # Android SDK levels and NDK, read by the convention plugins.
 compileSdk = "36"
@@ -28,6 +30,8 @@ targetSdk = "36"
 minSdk = "29"
 
 [libraries]
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version = "1.4.1" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycle" }

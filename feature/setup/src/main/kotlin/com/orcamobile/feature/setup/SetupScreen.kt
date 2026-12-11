@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Checkbox
@@ -25,11 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,10 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.ChoiceSheet
+import com.orcamobile.core.designsystem.component.DropdownField
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassTopBar
 import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostType
 
@@ -69,10 +68,11 @@ fun SetupRoute(onFinished: () -> Unit, viewModel: SetupViewModel = hiltViewModel
 @Composable
 fun SetupScreen(state: SetupUiState, onIntent: (SetupIntent) -> Unit) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            GlassTopBar(
                 title = {
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.setup_title))
                         Text(
                             stringResource(R.string.setup_step, state.step.ordinal + 1, SetupStep.entries.size),
@@ -206,20 +206,17 @@ private fun ColumnScope.FilamentsPage(state: SetupUiState, onIntent: (SetupInten
 
 @Composable
 private fun ConnectionPage(host: HostForm, onIntent: (SetupIntent) -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FitColumn(contentPadding = PaddingValues(0.dp)) {
         Text(stringResource(R.string.setup_connection_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.setup_connection_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ListGroup(items = SETUP_HOST_TYPES) { type ->
-            Row(
-                Modifier.fillMaxWidth()
-                    .selectable(selected = host.type == type, role = Role.RadioButton) { onIntent(SetupIntent.SetHostType(type)) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = host.type == type, onClick = null)
-                Text(type.displayName, modifier = Modifier.padding(start = 16.dp))
-            }
-        }
+        // A dropdown, not a list of every kind: the page fits without scrolling.
+        DropdownField(
+            label = stringResource(R.string.setup_connection_type),
+            options = SETUP_HOST_TYPES.map { it.displayName },
+            selected = host.type.displayName,
+            onSelect = { name -> SETUP_HOST_TYPES.firstOrNull { it.displayName == name }?.let { onIntent(SetupIntent.SetHostType(it)) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
         OutlinedTextField(
             value = host.address,
             onValueChange = { onIntent(SetupIntent.SetHostAddress(it)) },

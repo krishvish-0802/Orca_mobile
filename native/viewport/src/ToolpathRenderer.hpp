@@ -34,6 +34,8 @@ public:
     // Shows layers first..last (0-based, inclusive), clamped to what exists.
     void set_layer_range(std::size_t first, std::size_t last);
     void set_coloring(ToolpathColoring coloring);
+    // Draws the lighter set while the camera moves: the outside of the print only.
+    void set_reduced_detail(bool reduced);
 
     // Bounds of the extrusions, mm.
     std::array<Eigen::Vector3f, 2> bounds() const;

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Orca Mobile</string>
+    <!-- Under the icon; the full name is Orca Mobile Slicer. -->
+    <string name="app_name">OM Slicer</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_discover">Discover</string>
+    <string name="tab_printers">Printers</string>
 </resources>

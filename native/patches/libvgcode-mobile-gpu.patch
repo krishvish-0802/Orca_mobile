@@ -1,0 +1,710 @@
+--- a/src/SegmentTemplate.cpp
++++ b/src/SegmentTemplate.cpp
+@@ -8,6 +8,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <array>
++#include <vector>
+ 
+ namespace libvgcode {
+ 
+@@ -17,15 +18,13 @@
+ //|    \ |       | /    |
+ //|      3-------4      | 
+ // The eight corners the vertex shader knows how to place. Each is sent once and
+-// referenced by INDEX_DATA below, so the post-transform cache can reuse it across
++// referenced by SEGMENT_INDICES below, so the post-transform cache can reuse it across
+ // the triangles that share it: the shader runs 8 times per segment instead of 24.
+-// ORCA: 32-bit, as Metal takes only vertex strides that are a multiple of 4 bytes, and
+-// the OpenGL driver Parallels Desktop builds on it draws no segment from packed uint8 ones.
+-static constexpr const std::array<uint32_t, 8> VERTEX_DATA = { 0, 1, 2, 3, 4, 5, 6, 7 };
++static constexpr uint32_t SEGMENT_VERTICES = 8;
+ 
+ // 16-bit indices: GCN 1/2 GPUs have no 8-bit index support, and some of their drivers
+ // emulate it wrongly in instanced draws.
+-static constexpr const std::array<uint16_t, 24> INDEX_DATA = {
++static constexpr const std::array<uint16_t, 24> SEGMENT_INDICES = {
+     0, 1, 2, // front spike
+     0, 2, 3, // front spike
+     0, 3, 4, // right/bottom body 
+@@ -36,12 +35,36 @@
+     5, 7, 6, // back spike
+ };
+ 
++// ORCA MOBILE: mobile GPUs shade each instance in its own wave, so an instance of 8 vertices
++// leaves most of every wave idle and millions of them crawl. On OpenGL ES each instance is a
++// batch of SEGMENTS_PER_INSTANCE segments; the vertex shader takes the segment from the vertex
++// number, see Segments_Vertex_Shader_ES.
++#ifdef ENABLE_OPENGL_ES
++static constexpr uint32_t SEGMENTS_PER_INSTANCE = SegmentTemplate::SEGMENTS_PER_INSTANCE;
++#else
++static constexpr uint32_t SEGMENTS_PER_INSTANCE = 1;
++#endif // ENABLE_OPENGL_ES
++static_assert(SEGMENTS_PER_INSTANCE * SEGMENT_VERTICES <= 65536, "the indices are 16-bit");
++
+ void SegmentTemplate::init()
+ {
+     if (m_vao_id != 0)
+         return;
+ 
+-    m_size_in_bytes_gpu += VERTEX_DATA.size() * sizeof(uint32_t) + INDEX_DATA.size() * sizeof(uint16_t);
++    // ORCA: 32-bit, as Metal takes only vertex strides that are a multiple of 4 bytes, and
++    // the OpenGL driver Parallels Desktop builds on it draws no segment from packed uint8 ones.
++    std::vector<uint32_t> vertex_data(SEGMENTS_PER_INSTANCE * SEGMENT_VERTICES);
++    for (uint32_t i = 0; i < vertex_data.size(); ++i)
++        vertex_data[i] = i;
++    std::vector<uint16_t> index_data;
++    index_data.reserve(SEGMENTS_PER_INSTANCE * SEGMENT_INDICES.size());
++    for (uint32_t s = 0; s < SEGMENTS_PER_INSTANCE; ++s) {
++        for (uint16_t i : SEGMENT_INDICES)
++            index_data.push_back(static_cast<uint16_t>(s * SEGMENT_VERTICES + i));
++    }
++    m_index_count = index_data.size();
++
++    m_size_in_bytes_gpu += vertex_data.size() * sizeof(uint32_t) + index_data.size() * sizeof(uint16_t);
+ 
+     int curr_vertex_array;
+     glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
+@@ -53,7 +76,7 @@
+ 
+     glsafe(glGenBuffers(1, &m_vbo_id));
+     glsafe(glBindBuffer(GL_ARRAY_BUFFER, m_vbo_id));
+-    glsafe(glBufferData(GL_ARRAY_BUFFER, VERTEX_DATA.size() * sizeof(uint32_t), VERTEX_DATA.data(), GL_STATIC_DRAW));
++    glsafe(glBufferData(GL_ARRAY_BUFFER, vertex_data.size() * sizeof(uint32_t), vertex_data.data(), GL_STATIC_DRAW));
+     glsafe(glEnableVertexAttribArray(0));
+ #ifdef ENABLE_OPENGL_ES
+     glsafe(glVertexAttribPointer(0, 1, GL_UNSIGNED_INT, GL_FALSE, 0, (const void*)0));
+@@ -65,7 +88,7 @@
+     // and restored together with the vao.
+     glsafe(glGenBuffers(1, &m_ibo_id));
+     glsafe(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo_id));
+-    glsafe(glBufferData(GL_ELEMENT_ARRAY_BUFFER, INDEX_DATA.size() * sizeof(uint16_t), INDEX_DATA.data(), GL_STATIC_DRAW));
++    glsafe(glBufferData(GL_ELEMENT_ARRAY_BUFFER, index_data.size() * sizeof(uint16_t), index_data.data(), GL_STATIC_DRAW));
+ 
+     glsafe(glBindBuffer(GL_ARRAY_BUFFER, curr_array_buffer));
+     glsafe(glBindVertexArray(curr_vertex_array));
+@@ -87,6 +110,7 @@
+     }
+ 
+     m_size_in_bytes_gpu = 0;
++    m_index_count = 0;
+ }
+ 
+ void SegmentTemplate::render(size_t count)
+@@ -98,8 +122,9 @@
+     glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
+ 
+     glsafe(glBindVertexArray(m_vao_id));
+-    glsafe(glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(INDEX_DATA.size()), GL_UNSIGNED_SHORT,
+-                                   nullptr, static_cast<GLsizei>(count)));
++    const size_t instances = (count + SEGMENTS_PER_INSTANCE - 1) / SEGMENTS_PER_INSTANCE;
++    glsafe(glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(m_index_count), GL_UNSIGNED_SHORT,
++                                   nullptr, static_cast<GLsizei>(instances)));
+     glsafe(glBindVertexArray(curr_vertex_array));
+ }
+ 
+--- a/src/SegmentTemplate.hpp
++++ b/src/SegmentTemplate.hpp
+@@ -27,8 +27,13 @@
+     // Release gpu buffers.
+     //
+     void shutdown();
++    // Draws count segments.
+     void render(size_t count);
+ 
++    // ORCA MOBILE: segments drawn per instance on OpenGL ES, see SegmentTemplate.cpp. The
++    // ES vertex shader is told it as SEGMENTS_PER_INSTANCE.
++    static constexpr unsigned int SEGMENTS_PER_INSTANCE = 1024;
++
+     //
+     // Return the size of the data sent to gpu, in bytes.
+     //
+@@ -41,6 +46,7 @@
+     unsigned int m_vao_id{ 0 };
+     unsigned int m_vbo_id{ 0 };
+     unsigned int m_ibo_id{ 0 };
++    size_t m_index_count{ 0 };
+     //
+     // Size of the data sent to gpu, in bytes.
+     //
+--- a/src/ShadersES.hpp
++++ b/src/ShadersES.hpp
+@@ -89,9 +89,21 @@
+ "  ivec2 tex_size = textureSize(sampler, 0);\n"
+ "  return (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x);\n"
+ "}\n"
++// ORCA MOBILE: each instance is a batch of SEGMENTS_PER_INSTANCE segments, 8 vertices each, see
++// SegmentTemplate::SEGMENTS_PER_INSTANCE, which this must match. The last batch runs past
++// instances_count: its spare segments are put outside the clip volume, so they draw nothing.
++"const int SEGMENTS_PER_INSTANCE = 1024;\n"
+ "void main() {\n"
+-"  int vertex_id = int(vertex_id_float);\n"
+-"  int instance = first_instance + (reverse_order ? instances_count - 1 - gl_InstanceID : gl_InstanceID);\n"
++"  int batch_vertex = int(vertex_id_float);\n"
++"  int vertex_id = batch_vertex % 8;\n"
++"  int segment = gl_InstanceID * SEGMENTS_PER_INSTANCE + batch_vertex / 8;\n"
++"  if (segment >= instances_count) {\n"
++"    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n"
++"    alpha = 1.0;\n"
++"    segment_id = 0;\n"
++"    return;\n"
++"  }\n"
++"  int instance = first_instance + (reverse_order ? instances_count - 1 - segment : segment);\n"
+ "  int id_a = int(texelFetch(segment_index_tex, tex_coord_u(segment_index_tex, instance), 0).r);\n"
+ "  alpha = texelFetch(color_tex, tex_coord(color_tex, id_a), 0).a;\n"
+ "  int id_b = id_a + 1;\n"
+@@ -228,6 +240,83 @@
+ "  gl_Position = projection_matrix * vec4(eye_position, 1.0);\n"
+ "}\n";
+ 
++// ORCA MOBILE: the segments while the camera moves, each a line between its two vertices, lit as the middle
++// of the extrusion facing the camera. Two vertices instead of eight, no caps, nothing read but its
++// ends' positions and colour: a phone keeps up with millions of them. Drawn as wide as an extrusion is
++// tall on screen, see ViewerImpl::render_segments().
++static const char* Segments_Lines_Vertex_Shader_ES =
++"#version 300 es\n"
++"precision lowp usampler2D;\n"
++"const float light_top_diffuse = 0.6 * 0.8;\n"
++"const float light_top_specular = 0.6 * 0.25;\n"
++"const float light_top_shininess = 20.0;\n"
++"const vec3  light_front_dir = vec3(0.6985074, 0.1397015, 0.6985074);\n"
++"const float light_front_diffuse = 0.6 * 0.3;\n"
++"const float ambient = 0.3;\n"
++"const float emission = 0.15;\n"
++"uniform vec3 light_top_dir;\n"
++"uniform mat4 view_matrix;\n"
++"uniform mat4 projection_matrix;\n"
++"uniform vec3 camera_position;\n"
++"uniform sampler2D position_tex;\n"
++"uniform sampler2D color_tex;\n"
++"uniform usampler2D segment_index_tex;\n"
++"uniform bool reverse_order;\n"
++"uniform int instances_count;\n"
++"uniform int first_instance;\n"
++"uniform ivec2 lit_layers;\n"
++"uniform int grey_below_layer;\n"
++"uniform float dim_brightness;\n"
++"uniform int kept_vertex;\n"
++"out vec3 color;\n"
++"vec3 decode_color(vec3 color, int id, int layer) {\n"
++"  vec3 rgb = round(255.0 * color);\n"
++"  if (id != kept_vertex && layer != lit_layers.x && layer != lit_layers.y) {\n"
++"    if (dim_brightness >= 0.0)\n"
++"      rgb = floor(rgb * dim_brightness);\n"
++"    else if (layer < grey_below_layer)\n"
++"      rgb = vec3(64.0);\n"
++"  }\n"
++"  return rgb / 255.0;\n"
++"}\n"
++"ivec2 tex_coord(ivec2 tex_size, int id) {\n"
++"  return (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x);\n"
++"}\n"
++"void main() {\n"
++"  int segment = gl_VertexID >> 1;\n"
++"  int end = gl_VertexID & 1;\n"
++"  int instance = first_instance + (reverse_order ? instances_count - 1 - segment : segment);\n"
++"  int id_a = int(texelFetch(segment_index_tex, tex_coord(textureSize(segment_index_tex, 0), instance), 0).r);\n"
++"  ivec2 position_size = textureSize(position_tex, 0);\n"
++"  vec4 pos_a = texelFetch(position_tex, tex_coord(position_size, id_a), 0);\n"
++"  vec4 pos_b = texelFetch(position_tex, tex_coord(position_size, id_a + 1), 0);\n"
++"  vec3 pos = end == 0 ? pos_a.xyz : pos_b.xyz;\n"
++"  int id = id_a + end;\n"
++"  vec3 line = pos_b.xyz - pos_a.xyz;\n"
++"  vec3 line_dir = dot(line, line) < 1e-8 ? vec3(1.0, 0.0, 0.0) : normalize(line);\n"
++"  vec3 to_camera = projection_matrix[3][3] == 1.0 ? vec3(view_matrix[0][2], view_matrix[1][2], view_matrix[2][2]) :\n"
++"                                                   normalize(camera_position - pos);\n"
++"  vec3 normal = to_camera - dot(to_camera, line_dir) * line_dir;\n"
++"  normal = dot(normal, normal) < 1e-8 ? to_camera : normalize(normal);\n"
++"  vec3 eye_position = (view_matrix * vec4(pos, 1.0)).xyz;\n"
++"  vec3 eye_normal = mat3(view_matrix) * normal;\n"
++"  float lighting = light_top_diffuse * max(dot(eye_normal, light_top_dir), 0.0) +\n"
++"                   light_front_diffuse * max(dot(eye_normal, light_front_dir), 0.0) +\n"
++"                   light_top_specular * pow(max(dot(-normalize(eye_position), reflect(-light_top_dir, eye_normal)), 0.0), light_top_shininess);\n"
++"  vec3 base = decode_color(texelFetch(color_tex, tex_coord(textureSize(color_tex, 0), id), 0).rgb, id, int(end == 0 ? pos_a.w : pos_b.w));\n"
++"  color = base * (ambient + emission + lighting);\n"
++"  gl_Position = projection_matrix * vec4(eye_position, 1.0);\n"
++"}\n";
++
++static const char* Segments_Lines_Fragment_Shader_ES =
++"#version 300 es\n"
++"precision mediump float;\n"
++"in vec3 color;\n"
++"out vec4 fragment_color;\n"
++"void main() {\n"
++"  fragment_color = vec4(color, 1.0);\n"
++"}\n";
++
+ // ORCA: realistic view - shadow caster, one light facing ribbon per segment, not instanced as tiny instances are slow.
+ static const char* Segments_Shadow_Caster_Vertex_Shader_ES =
+ "#version 300 es\n"
+--- a/src/ViewerImpl.cpp
++++ b/src/ViewerImpl.cpp
+@@ -540,18 +540,24 @@
+     glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
+ }
+ 
+-void ViewerImpl::TextureData::set_enabled_segments(const std::vector<uint32_t>& enabled_segments, const std::vector<ColorWithAlpha>& colors, bool sort_by_opacity)
++void ViewerImpl::TextureData::set_enabled_segments(const std::vector<uint32_t>& enabled_segments, const std::vector<ColorWithAlpha>& colors, bool sort_by_opacity,
++                                                    bool reduced)
+ {
+     if (m_count == 0)
+         return;
+ 
++    // ORCA MOBILE: the full set or the reduced one
++    auto texture = [reduced](TexIds& ids) -> std::pair<unsigned int, size_t>& { return reduced ? ids.enabled_segments_reduced : ids.enabled_segments; };
++    auto translucent = [reduced](TexIds& ids) -> size_t& { return reduced ? ids.enabled_translucent_segments_reduced : ids.enabled_translucent_segments; };
++    size_t& size = reduced ? m_enabled_segments_reduced_size : m_enabled_segments_size;
++
+     for (TexIds& ids : m_tex_ids) {
+-        delete_textures(ids.enabled_segments.first);
+-        ids.enabled_segments.second = 0;
+-        ids.enabled_translucent_segments = 0;
++        delete_textures(texture(ids).first);
++        texture(ids).second = 0;
++        translucent(ids) = 0;
+     }
+ 
+-    m_enabled_segments_size = 0;
++    size = 0;
+ 
+     if (enabled_segments.empty())
+         return;
+@@ -576,33 +582,33 @@
+                 const size_t offset = curr_tex_id * tex_capacity;
+                 const auto translucent_begin = std::stable_partition(curr_segments.begin(), curr_segments.end(),
+                     [&colors, offset](uint32_t s) { return colors[offset + s][3] == 255; });
+-                m_tex_ids[curr_tex_id].enabled_translucent_segments = static_cast<size_t>(std::distance(translucent_begin, curr_segments.end()));
++                translucent(m_tex_ids[curr_tex_id]) = static_cast<size_t>(std::distance(translucent_begin, curr_segments.end()));
+             }
+             const auto [w, h] = width_height(curr_segments.size());
+ 
+-            glsafe(glGenTextures(1, &m_tex_ids[curr_tex_id].enabled_segments.first));
+-            glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[curr_tex_id].enabled_segments.first));
++            glsafe(glGenTextures(1, &texture(m_tex_ids[curr_tex_id]).first));
++            glsafe(glBindTexture(GL_TEXTURE_2D, texture(m_tex_ids[curr_tex_id]).first));
+             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
+             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
+             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
+             if (curr_segments.size() == tex_capacity) {
+                 glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
+-                m_tex_ids[curr_tex_id].enabled_segments.second = w * h;
++                texture(m_tex_ids[curr_tex_id]).second = w * h;
+             }
+             else {
+                 glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr));
+                 if (h == 1) {
+                     glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), 1, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
+-                    m_tex_ids[curr_tex_id].enabled_segments.second = w;
++                    texture(m_tex_ids[curr_tex_id]).second = w;
+                 }
+                 else {
+                     // the last row is only partially fitted with data, send it separately
+                     glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
+                     glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(curr_segments.size() % w), 1, GL_RED_INTEGER, GL_UNSIGNED_INT, &curr_segments[w * (h - 1)]));
+-                    m_tex_ids[curr_tex_id].enabled_segments.second = w * (h - 1) + curr_segments.size() % w;
++                    texture(m_tex_ids[curr_tex_id]).second = w * (h - 1) + curr_segments.size() % w;
+                 }
+             }
+-            m_enabled_segments_size += m_tex_ids[curr_tex_id].enabled_segments.second * sizeof(uint32_t);
++            size += texture(m_tex_ids[curr_tex_id]).second * sizeof(uint32_t);
+             if (new_tex) {
+                 curr_segments.clear();
+                 ++curr_tex_id;
+@@ -688,6 +694,7 @@
+     for (TexIds& ids : m_tex_ids) {
+         delete_textures(ids.enabled_options.first);
+         delete_textures(ids.enabled_segments.first);
++        delete_textures(ids.enabled_segments_reduced.first);
+         delete_textures(ids.colors.first);
+         delete_textures(ids.heights_widths_angles.first);
+         delete_textures(ids.positions.first);
+@@ -702,6 +709,7 @@
+     m_height_width_angle_size = 0;
+     m_colors_size = 0;
+     m_enabled_segments_size = 0;
++    m_enabled_segments_reduced_size = 0;
+     m_enabled_options_size = 0;
+ }
+ 
+@@ -723,10 +731,10 @@
+     return m_tex_ids[id].colors;
+ }
+ 
+-std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_enabled_segments_tex_id(size_t id) const
++std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_enabled_segments_tex_id(size_t id, bool reduced) const
+ {
+     assert(id < m_tex_ids.size());
+-    return m_tex_ids[id].enabled_segments;
++    return reduced ? m_tex_ids[id].enabled_segments_reduced : m_tex_ids[id].enabled_segments;
+ }
+ 
+ std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_enabled_options_tex_id(size_t id) const
+@@ -735,11 +743,11 @@
+     return m_tex_ids[id].enabled_options;
+ }
+ 
+-size_t ViewerImpl::TextureData::get_enabled_segments_count() const
++size_t ViewerImpl::TextureData::get_enabled_segments_count(bool reduced) const
+ {
+     size_t ret = 0;
+     for (size_t i = 0; i < m_count; ++i) {
+-        ret += m_tex_ids[i].enabled_segments.second;
++        ret += reduced ? m_tex_ids[i].enabled_segments_reduced.second : m_tex_ids[i].enabled_segments.second;
+     }
+     return ret;
+ }
+@@ -760,6 +768,7 @@
+     ret += m_height_width_angle_size;
+     ret += m_colors_size;
+     ret += m_enabled_segments_size;
++    ret += m_enabled_segments_reduced_size;
+     ret += m_enabled_options_size;
+     return ret;
+ }
+@@ -854,6 +863,16 @@
+     m_segments_caster_shader_id = init_shader("segments_shadow_caster", Segments_Shadow_Caster_Vertex_Shader, Segments_Shadow_Caster_Fragment_Shader);
+ #endif // ENABLE_OPENGL_ES
+     m_uni_segments_caster.init(m_segments_caster_shader_id);
++#ifdef ENABLE_OPENGL_ES
++    // ORCA MOBILE
++    m_segments_lines_shader_id = init_shader("segments_lines", Segments_Lines_Vertex_Shader_ES, Segments_Lines_Fragment_Shader_ES);
++    m_uni_segments_lines.init(m_segments_lines_shader_id);
++    m_uni_segments_lines_layer_colors.init(m_segments_lines_shader_id);
++    m_uni_segments_lines_light_top_dir_id = glGetUniformLocation(m_segments_lines_shader_id, "light_top_dir");
++    std::array<float, 2> line_widths = { 1.0f, 1.0f };
++    glsafe(glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, line_widths.data()));
++    m_lines_max_width = std::max(1.0f, line_widths[1]);
++#endif // ENABLE_OPENGL_ES
+     // The caster pulls its vertices from gl_VertexID, but a core profile needs a vertex array bound to draw.
+     glsafe(glGenVertexArrays(1, &m_segments_caster_vao_id));
+     glcheck();
+@@ -957,6 +976,12 @@
+         glsafe(glDeleteVertexArrays(1, &m_segments_caster_vao_id));
+         m_segments_caster_vao_id = 0;
+     }
++#ifdef ENABLE_OPENGL_ES
++    if (m_segments_lines_shader_id != 0) {
++        glsafe(glDeleteProgram(m_segments_lines_shader_id));
++        m_segments_lines_shader_id = 0;
++    }
++#endif // ENABLE_OPENGL_ES
+ #ifndef ENABLE_OPENGL_ES
+     if (m_translucent_composite_shader_id != 0) {
+         glsafe(glDeleteProgram(m_translucent_composite_shader_id));
+@@ -973,6 +998,10 @@
+ 
+ void ViewerImpl::reset()
+ {
++#ifdef ENABLE_OPENGL_ES
++    m_lines_height = -1.0f;
++    m_full_set_stale = false;
++#endif // ENABLE_OPENGL_ES
+     m_layers.reset();
+     m_view_range.reset();
+     m_extrusion_roles.reset();
+@@ -1325,7 +1354,7 @@
+ 
+     std::vector<uint32_t> enabled_segments;
+     std::vector<uint32_t> enabled_options;
+-#ifndef ENABLE_OPENGL_ES
++    // ORCA MOBILE: on OpenGL ES too
+     // the reduced set is filled by the same walk, so switching to it costs no rebuild. Whatever the
+     // mode leaves out, the layers at the bottom and top of the visible range are kept whole: they
+     // are the surfaces the range cuts open
+@@ -1336,8 +1365,15 @@
+     std::vector<uint32_t> enabled_options_reduced;
+     const Interval& layers_range = m_layers.get_view_range();
+     const Interval whole_layers = build_reduced ? get_reduced_detail_whole_layers() : Interval{ 0, 0 };
+-#endif // ENABLE_OPENGL_ES
+     Interval range = m_view_range.get_visible();
++#ifdef ENABLE_OPENGL_ES
++    // ORCA MOBILE: while only the reduced set is drawn (a layer slider being dragged), the full one
++    // is left as it is and rebuilt when the reduced one is no longer drawn, see set_reduced_detail():
++    // each step of the slider builds one set, not two.
++    const bool build_full = !(build_reduced && m_settings.reduced_detail);
++#else
++    const bool build_full = true;
++#endif // ENABLE_OPENGL_ES
+ 
+     // when top layer only visualization is enabled, we need to render
+     // all the toolpaths in the other layers as grayed, so extend the range
+@@ -1382,25 +1418,31 @@
+ 
+         if (v.is_option())
+             enabled_options.push_back(static_cast<uint32_t>(i));
+-        else
++        else if (build_full)
+             enabled_segments.push_back(static_cast<uint32_t>(i));
+ 
+-#ifndef ENABLE_OPENGL_ES
+         if (build_reduced) {
+             const bool end_layer = (v.layer_id >= layers_range[0] && v.layer_id <= whole_layers[0]) ||
+                                    (v.layer_id >= whole_layers[1] && v.layer_id <= layers_range[1]);
+             if (keep_in_reduced_set(reduced_mode, hide_infill, v, end_layer))
+                 (v.is_option() ? enabled_options_reduced : enabled_segments_reduced).push_back(static_cast<uint32_t>(i));
+         }
+-#endif // ENABLE_OPENGL_ES
+     }
+ 
+     // ORCA: so that each pass of render() draws only its own segments, in print order
+     m_enabled_translucent_segments_count = 0;
+ #ifdef ENABLE_OPENGL_ES
+-    m_texture_data.set_enabled_segments(enabled_segments, m_vertices_colors, m_has_translucent_colors);
++    if (build_full) {
++        m_texture_data.set_enabled_segments(enabled_segments, m_vertices_colors, m_has_translucent_colors);
++        m_full_set_stale = false;
++    }
++    else
++        m_full_set_stale = true;
+     for (size_t i = 0; i < m_texture_data.get_count(); ++i)
+         m_enabled_translucent_segments_count += m_texture_data.get_enabled_translucent_segments_count(i);
++    // ORCA MOBILE: the reduced set, uploaded even when nothing was built so that the last one is
++    // released as soon as the mode is switched off. The options are drawn from the full set.
++    m_texture_data.set_enabled_segments(enabled_segments_reduced, m_vertices_colors, m_has_translucent_colors, true);
+     m_texture_data.set_enabled_options(enabled_options);
+ #else
+     m_enabled_segments_reduced_translucent_count = 0;
+@@ -2343,6 +2385,41 @@
+ #endif // ENABLE_OPENGL_ES
+ }
+ 
++#ifdef ENABLE_OPENGL_ES
++// ORCA MOBILE: as wide as an extrusion is tall on screen in the middle of the print, so that the
++// layers' lines meet; one pixel at least, and no more than the GPU draws.
++float ViewerImpl::lines_width(const Mat4x4& view_matrix, const Mat4x4& projection_matrix)
++{
++    if (m_lines_height < 0.0f) {
++        Vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX };
++        Vec3 max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
++        double height_sum = 0.0;
++        size_t height_count = 0;
++        const size_t step = std::max<size_t>(1, m_vertices.size() / 200000);
++        for (size_t i = 0; i < m_vertices.size(); i += step) {
++            const PathVertex& v = m_vertices[i];
++            if (!v.is_extrusion())
++                continue;
++            for (int j = 0; j < 3; ++j) {
++                min[j] = std::min(min[j], v.position[j]);
++                max[j] = std::max(max[j], v.position[j]);
++            }
++            height_sum += v.height;
++            ++height_count;
++        }
++        m_lines_height = height_count > 0 ? static_cast<float>(height_sum / height_count) : 0.2f;
++        m_lines_center = height_count > 0 ? Vec3{ 0.5f * (min[0] + max[0]), 0.5f * (min[1] + max[1]), 0.5f * (min[2] + max[2]) } : Vec3{ 0.0f, 0.0f, 0.0f };
++    }
++    std::array<int, 4> viewport = { 0, 0, 0, 0 };
++    glsafe(glGetIntegerv(GL_VIEWPORT, viewport.data()));
++    // column-major: the eye depth of the centre, and the projection's vertical scale
++    const float eye_z = view_matrix[2] * m_lines_center[0] + view_matrix[6] * m_lines_center[1] + view_matrix[10] * m_lines_center[2] + view_matrix[14];
++    const bool perspective = projection_matrix[15] == 0.0f;
++    const float pixels_per_unit = 0.5f * static_cast<float>(viewport[3]) * projection_matrix[5] / (perspective ? std::max(-eye_z, 1e-3f) : 1.0f);
++    return std::clamp(m_lines_height * pixels_per_unit, 1.0f, m_lines_max_width);
++}
++#endif // ENABLE_OPENGL_ES
++
+ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projection_matrix, const Vec3& camera_position, bool translucent)
+ {
+     // ORCA: realistic view. The shadow caster pass draws depth only, as does the first order independent pass.
+@@ -2352,14 +2429,18 @@
+     const SegmentsUniforms& uni = m_rendering_shadow_casters ? m_uni_segments_caster : depth_only ? m_uni_segments_depth : m_uni_segments;
+ #else
+     const bool depth_only = false;
+-    const unsigned int shader_id = m_rendering_shadow_casters ? m_segments_caster_shader_id : m_segments_shader_id;
+-    const SegmentsUniforms& uni = m_rendering_shadow_casters ? m_uni_segments_caster : m_uni_segments;
++    // ORCA MOBILE: while the camera moves, the reduced set as lines
++    const bool lines = use_reduced_set() && !m_rendering_shadow_casters && m_segments_lines_shader_id != 0;
++    const unsigned int shader_id = m_rendering_shadow_casters ? m_segments_caster_shader_id : lines ? m_segments_lines_shader_id : m_segments_shader_id;
++    const SegmentsUniforms& uni = m_rendering_shadow_casters ? m_uni_segments_caster : lines ? m_uni_segments_lines : m_uni_segments;
+ #endif // ENABLE_OPENGL_ES
+     if (shader_id == 0)
+         return;
+ 
+ #ifdef ENABLE_OPENGL_ES
+-    if (m_texture_data.get_enabled_segments_count() == 0)
++    // ORCA MOBILE: the reduced set while dragging
++    const bool reduced = use_reduced_set();
++    if (m_texture_data.get_enabled_segments_count(reduced) == 0)
+ #else
+     const ActiveSet segments = active_segments();
+     if (segments.count == 0)
+@@ -2391,6 +2472,13 @@
+     if (depth_only)
+         glsafe(glUniform1i(m_uni_segments_depth_opaque_depth_id, TRANSLUCENT_TEXTURE_UNIT));
+ #endif // ENABLE_OPENGL_ES
++#ifdef ENABLE_OPENGL_ES
++    if (lines) {
++        glsafe(glUniform3fv(m_uni_segments_lines_light_top_dir_id, 1, m_light_top_dir.data()));
++        set_layer_colors(m_uni_segments_lines_layer_colors);
++    }
++    else
++#endif // ENABLE_OPENGL_ES
+     if (!m_rendering_shadow_casters && !depth_only) {
+         // ORCA: realistic view
+         glsafe(glUniform1i(m_uni_segments_shadow_map_id, m_shadow_map_texture_unit));
+@@ -2436,9 +2524,30 @@
+ 
+     glsafe(glDisable(GL_CULL_FACE));
+ 
++#ifdef ENABLE_OPENGL_ES
++    const float line_width = lines ? lines_width(view_matrix, projection_matrix) : 1.0f;
++#endif // ENABLE_OPENGL_ES
++
+     // ORCA: of the count enabled segments, the last translucent_count are the translucent ones
+-    auto draw = [this, &uni, translucent](size_t count, size_t translucent_count) {
++    auto draw = [&](size_t count, size_t translucent_count) {
+         const size_t first = translucent ? count - translucent_count : 0;
++#ifdef ENABLE_OPENGL_ES
++        // ORCA MOBILE: lines are opaque, the translucent segments among them too
++        if (lines) {
++            if (translucent || count == 0)
++                return;
++            glsafe(glUniform1i(uni.instances_count, static_cast<int>(count)));
++            glsafe(glUniform1i(uni.first_instance, 0));
++            int curr_vertex_array = 0;
++            glsafe(glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &curr_vertex_array));
++            glsafe(glBindVertexArray(m_segments_caster_vao_id));
++            glsafe(glLineWidth(line_width));
++            glsafe(glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(2 * count)));
++            glsafe(glLineWidth(1.0f));
++            glsafe(glBindVertexArray(curr_vertex_array));
++            return;
++        }
++#endif // ENABLE_OPENGL_ES
+         if (!m_rendering_shadow_casters)
+             count = translucent ? translucent_count : count - translucent_count;
+         if (count == 0)
+@@ -2464,7 +2573,7 @@
+     const size_t tex_count = m_texture_data.get_count();
+     for (size_t n = 0; n < tex_count; ++n) {
+         const size_t i = reverse_order ? tex_count - 1 - n : n;
+-        const auto [id, count] = m_texture_data.get_enabled_segments_tex_id(i);
++        const auto [id, count] = m_texture_data.get_enabled_segments_tex_id(i, reduced);
+         if (count == 0)
+             continue;
+         glsafe(glActiveTexture(GL_TEXTURE0));
+@@ -2475,7 +2584,7 @@
+         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_colors_tex_id(i).first));
+         glsafe(glActiveTexture(GL_TEXTURE3));
+         glsafe(glBindTexture(GL_TEXTURE_2D, id));
+-        draw(count, m_texture_data.get_enabled_translucent_segments_count(i));
++        draw(count, m_texture_data.get_enabled_translucent_segments_count(i, reduced));
+     }
+ #else
+     std::array<int, 4> curr_bound_texture = { 0, 0, 0, 0 };
+--- a/src/ViewerImpl.hpp
++++ b/src/ViewerImpl.hpp
+@@ -126,12 +126,14 @@
+     void set_reduced_detail_mode(EReducedDetailMode mode);
+     void set_reduced_detail_hide_infill(bool value);
+     // draw from the reduced set; it is already built, so this is just a buffer binding
++    // ORCA MOBILE: on OpenGL ES too, see TextureData::set_enabled_segments(). The full set, left
++    // stale while the reduced one was drawn, is rebuilt once the reduced one is no longer needed.
+     void set_reduced_detail(bool value) {
++        m_settings.reduced_detail = value;
+ #ifdef ENABLE_OPENGL_ES
+-        // no reduced set is built on OpenGL ES
+-        value = false;
++        if (!value && m_full_set_stale)
++            m_settings.update_enabled_entities = true;
+ #endif // ENABLE_OPENGL_ES
+-        m_settings.reduced_detail = value;
+     }
+     bool is_reduced_detail() const { return m_settings.reduced_detail; }
+     // how far the whole end bands of the reduced set reach for a layer with infill, see Layers
+@@ -389,6 +391,17 @@
+     // ORCA: realistic view. Depth-only ribbons for the shadow caster pass, and the empty vertex array they draw with.
+     unsigned int m_segments_caster_shader_id{ 0 };
+     unsigned int m_segments_caster_vao_id{ 0 };
++#ifdef ENABLE_OPENGL_ES
++    // ORCA MOBILE: the segments as lines, drawn while the camera moves, see Segments_Lines_Vertex_Shader_ES
++    unsigned int m_segments_lines_shader_id{ 0 };
++    int m_uni_segments_lines_light_top_dir_id{ -1 };
++    // the widest line the GPU draws, in pixels
++    float m_lines_max_width{ 1.0f };
++    // the extrusions' usual height, and the middle of their box, for the lines' width; height < 0: not measured
++    float m_lines_height{ -1.0f };
++    Vec3 m_lines_center{ 0.0f, 0.0f, 0.0f };
++    float lines_width(const Mat4x4& view_matrix, const Mat4x4& projection_matrix);
++#endif // ENABLE_OPENGL_ES
+     unsigned int m_options_shader_id{ 0 };
+ #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
+     unsigned int m_cog_marker_shader_id{ 0 };
+@@ -416,6 +429,9 @@
+     };
+     SegmentsUniforms m_uni_segments;
+     SegmentsUniforms m_uni_segments_caster;
++#ifdef ENABLE_OPENGL_ES
++    SegmentsUniforms m_uni_segments_lines;
++#endif // ENABLE_OPENGL_ES
+     int m_uni_segments_shadow_map_id{ -1 };
+     int m_uni_segments_shadow_light_vp_id{ -1 };
+     int m_uni_segments_shadow_intensity_id{ -1 };
+@@ -435,6 +451,9 @@
+         void init(unsigned int shader_id);
+     };
+     LayerColorsUniforms m_uni_segments_layer_colors;
++#ifdef ENABLE_OPENGL_ES
++    LayerColorsUniforms m_uni_segments_lines_layer_colors;
++#endif // ENABLE_OPENGL_ES
+     //
+     // Caches for OpenGL uniforms id for options shader
+     //
+@@ -473,18 +492,22 @@
+         void set_heights_widths_angles(const std::vector<Vec4>& heights_widths_angles);
+         void set_colors(const std::vector<ColorWithAlpha>& colors);
+         // ORCA: sorted by opacity, each texture lists its opaque segments first, then its translucent ones.
+-        void set_enabled_segments(const std::vector<uint32_t>& enabled_segments, const std::vector<ColorWithAlpha>& colors, bool sort_by_opacity);
++        // ORCA MOBILE: reduced, the set drawn while Settings::reduced_detail is set, kept beside the full one.
++        void set_enabled_segments(const std::vector<uint32_t>& enabled_segments, const std::vector<ColorWithAlpha>& colors, bool sort_by_opacity,
++                                  bool reduced = false);
+         void set_enabled_options(const std::vector<uint32_t>& enabled_options);
+         void reset();
+         size_t get_count() const { return m_count; }
+         std::pair<unsigned int, size_t> get_positions_tex_id(size_t id) const;
+         std::pair<unsigned int, size_t> get_heights_widths_angles_tex_id(size_t id) const;
+         std::pair<unsigned int, size_t> get_colors_tex_id(size_t id) const;
+-        std::pair<unsigned int, size_t> get_enabled_segments_tex_id(size_t id) const;
+-        size_t get_enabled_translucent_segments_count(size_t id) const { return m_tex_ids[id].enabled_translucent_segments; }
++        std::pair<unsigned int, size_t> get_enabled_segments_tex_id(size_t id, bool reduced = false) const;
++        size_t get_enabled_translucent_segments_count(size_t id, bool reduced = false) const {
++            return reduced ? m_tex_ids[id].enabled_translucent_segments_reduced : m_tex_ids[id].enabled_translucent_segments;
++        }
+         std::pair<unsigned int, size_t> get_enabled_options_tex_id(size_t id) const;
+ 
+-        size_t get_enabled_segments_count() const;
++        size_t get_enabled_segments_count(bool reduced = false) const;
+         size_t get_enabled_options_count() const;
+ 
+         size_t max_texture_capacity() const { return m_width * m_height; }
+@@ -510,6 +533,7 @@
+         size_t m_height_width_angle_size{ 0 };
+         size_t m_colors_size{ 0 };
+         size_t m_enabled_segments_size{ 0 };
++        size_t m_enabled_segments_reduced_size{ 0 };
+         size_t m_enabled_options_size{ 0 };
+ 
+         struct TexIds
+@@ -532,6 +556,11 @@
+             std::pair<unsigned int, size_t> enabled_segments{ 0, 0 };
+             size_t enabled_translucent_segments{ 0 };
+             //
++            // ORCA MOBILE: OpenGL texture to store the reduced set of enabled segments
++            //
++            std::pair<unsigned int, size_t> enabled_segments_reduced{ 0, 0 };
++            size_t enabled_translucent_segments_reduced{ 0 };
++            //
+             // OpenGL texture to store enabled options
+             //
+             std::pair<unsigned int, size_t> enabled_options{ 0, 0 };
+@@ -541,6 +570,10 @@
+     };
+ 
+     TextureData m_texture_data;
++    // ORCA MOBILE: the full set was skipped while only the reduced one was drawn, see update_enabled_entities()
++    bool m_full_set_stale{ false };
++    // ORCA MOBILE: the set the next draw reads from, the reduced one while dragging if one is built.
++    bool use_reduced_set() const { return m_settings.reduced_detail && m_settings.reduced_detail_mode != EReducedDetailMode::Off; }
+ #else
+     //
+     // OpenGL buffers to store positions

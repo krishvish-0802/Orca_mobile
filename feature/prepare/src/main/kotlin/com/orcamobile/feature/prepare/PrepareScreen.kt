@@ -4,24 +4,41 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -31,52 +48,85 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.Button
+import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.DropdownField
+import com.orcamobile.core.designsystem.component.EdgePanel
+import com.orcamobile.core.designsystem.component.FilledTonalButton
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.Switch
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.component.UnsavedChangesDialog
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
+import com.orcamobile.core.designsystem.glass.GlassIconButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.LocalGlassBackdrop
+import com.orcamobile.core.designsystem.glass.ProgressiveFrost
+import com.orcamobile.core.designsystem.glass.bleed
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.glass.glassSource
+import com.orcamobile.core.designsystem.glass.rememberGlassSource
+import com.orcamobile.core.designsystem.haptics.rememberHaptics
 import com.orcamobile.core.designsystem.icon.OrcaIcons
+import com.orcamobile.core.designsystem.layout.PlateSplit
+import com.orcamobile.core.designsystem.theme.OctagonShape
+import com.orcamobile.core.designsystem.theme.OrcaMotion
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.printer.FilamentMatching
 import com.orcamobile.core.model.BuildPlateSide
@@ -92,6 +142,8 @@ import com.orcamobile.core.model.VolumeKind
 import com.orcamobile.core.viewport.BrimEarsView
 import com.orcamobile.core.viewport.HandleMode
 import com.orcamobile.core.viewport.PlateViewport
+import com.orcamobile.core.viewport.WheelSlot
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -108,6 +160,12 @@ fun PrepareRoute(
     onAddPrinter: () -> Unit = {},
     /** A printer's page (its id): to watch the print sent. */
     onOpenPrinter: (String) -> Unit = {},
+    /**
+     * The settings as a panel over the plate ([shown], and how to close it): the
+     * settings button opens it, as does a swipe from the left edge. Without one
+     * the button calls [onOpenSettings].
+     */
+    settingsPanel: (@Composable (shown: Boolean, onClose: () -> Unit) -> Unit)? = null,
     viewModel: PrepareViewModel = hiltViewModel(),
     objectList: ObjectListViewModel = hiltViewModel(),
     cutTool: CutViewModel = hiltViewModel(),
@@ -306,50 +364,70 @@ fun PrepareRoute(
         if (uri != null && kind != null) objectList.onIntent(ObjectListIntent.AddFile(kind, uri.toString()))
     }
 
-    PrepareScreen(
-        state = state,
-        list = list,
-        onIntent = { intent ->
-            viewModel.onIntent(intent)
-            // A drag or twist on the plate may have moved a volume: the list shows where it is now.
-            if (intent == PrepareIntent.PlateEdited) objectList.onIntent(ObjectListIntent.Refresh)
-        },
-        onListIntent = objectList::onIntent,
-        tools = ObjectToolsUi(
-            layers = layers,
-            onLayers = layerTool::onIntent,
-            ears = ears,
-            onEars = earsTool::onIntent,
-            emboss = emboss,
-            onEmboss = embossTool::onIntent,
-            onPickSvg = { svgPicker.launch(arrayOf("image/svg+xml", "*/*")) },
-            texture = texture,
-            onTexture = textureTool::onIntent,
-            onPickTexture = { texturePicker.launch(arrayOf("image/*")) },
-        ),
-        measure = measure,
-        onMeasureIntent = { intent ->
-            measureTool.onIntent(intent)
-            if (intent == MeasureIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
-        },
-        cut = cut,
-        onCutIntent = { intent ->
-            cutTool.onIntent(intent)
-            if (intent == CutIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
-        },
-        onPickFile = { kind ->
-            pickingFor = kind
-            picker.launch(arrayOf("*/*"))
-        },
-        onOpenObjectSettings = { volume, range ->
-            val project = state.project ?: return@PrepareScreen
-            val selection = state.selection ?: return@PrepareScreen
-            onOpenObjectSettings(project.id.value, selection.objectIndex, volume, range)
-        },
-        onBack = { viewModel.onIntent(PrepareIntent.Leave) },
-        onOpenSettings = onOpenSettings,
-        onOpenSetting = onOpenSetting,
-    )
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val openSettings: () -> Unit = if (settingsPanel != null) {
+        { settingsOpen = true }
+    } else {
+        onOpenSettings
+    }
+    val screen: @Composable (Boolean) -> Unit = { covered ->
+        PrepareScreen(
+            state = state,
+            list = list,
+            onIntent = { intent ->
+                viewModel.onIntent(intent)
+                // A drag or twist on the plate may have moved a volume: the list shows where it is now.
+                if (intent == PrepareIntent.PlateEdited) objectList.onIntent(ObjectListIntent.Refresh)
+            },
+            onListIntent = objectList::onIntent,
+            tools = ObjectToolsUi(
+                layers = layers,
+                onLayers = layerTool::onIntent,
+                ears = ears,
+                onEars = earsTool::onIntent,
+                emboss = emboss,
+                onEmboss = embossTool::onIntent,
+                onPickSvg = { svgPicker.launch(arrayOf("image/svg+xml", "*/*")) },
+                texture = texture,
+                onTexture = textureTool::onIntent,
+                onPickTexture = { texturePicker.launch(arrayOf("image/*")) },
+            ),
+            measure = measure,
+            onMeasureIntent = { intent ->
+                measureTool.onIntent(intent)
+                if (intent == MeasureIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
+            },
+            cut = cut,
+            onCutIntent = { intent ->
+                cutTool.onIntent(intent)
+                if (intent == CutIntent.Close) viewModel.onIntent(PrepareIntent.CloseMeshTool)
+            },
+            onPickFile = { kind ->
+                pickingFor = kind
+                picker.launch(arrayOf("*/*"))
+            },
+            onOpenObjectSettings = { volume, range ->
+                val project = state.project ?: return@PrepareScreen
+                val selection = state.selection ?: return@PrepareScreen
+                onOpenObjectSettings(project.id.value, selection.objectIndex, volume, range)
+            },
+            onBack = { viewModel.onIntent(PrepareIntent.Leave) },
+            onOpenSettings = openSettings,
+            onOpenSetting = onOpenSetting,
+            plateCovered = covered,
+        )
+    }
+    if (settingsPanel != null) {
+        EdgePanel(
+            open = settingsOpen,
+            onOpenChange = { settingsOpen = it },
+            gripDescription = stringResource(R.string.prepare_settings_panel),
+            panel = { settingsPanel(settingsOpen) { settingsOpen = false } },
+            content = screen,
+        )
+    } else {
+        screen(false)
+    }
     state.leaving?.let { prompt -> LeaveDialog(prompt) { viewModel.onIntent(PrepareIntent.ConfirmLeave(it)) } }
 }
 
@@ -357,11 +435,23 @@ fun PrepareRoute(
 @Composable
 private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.prepare_project_menu))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (state.plates.size > 1) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.prepare_slice_all)) },
+                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate && state.slice !is SliceUiState.Running,
+                    onClick = {
+                        open = false
+                        onIntent(PrepareIntent.SliceAll)
+                    },
+                )
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.prepare_project_save)) },
                 enabled = state.project != null && !state.saving,
@@ -376,6 +466,15 @@ private fun ProjectMenu(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit
                 onClick = {
                     open = false
                     onIntent(PrepareIntent.SaveProjectAs)
+                },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.prepare_dark_build_area)) },
+                trailingIcon = { Switch(checked = state.darkBuildArea, onCheckedChange = null) },
+                onClick = {
+                    haptics.select()
+                    onIntent(PrepareIntent.SetDarkBuildArea(!state.darkBuildArea))
                 },
             )
         }
@@ -426,6 +525,11 @@ private fun LeaveDialog(prompt: LeavePrompt, onChoice: (LeaveChoice?) -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (prompt.plateChanged) Text(stringResource(R.string.prepare_leave_plate_body))
+                when (prompt.slice) {
+                    LeftSlice.DONE -> Text(stringResource(R.string.prepare_leave_sliced_body))
+                    LeftSlice.RUNNING -> Text(stringResource(R.string.prepare_leave_slicing_body))
+                    null -> Unit
+                }
                 if (settings > 0) Text(pluralStringResource(R.plurals.prepare_leave_body, settings, settings))
             }
         },
@@ -439,7 +543,9 @@ private fun LeaveDialog(prompt: LeavePrompt, onChoice: (LeaveChoice?) -> Unit) {
                     TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(R.string.prepare_leave_keep)) }
                     TextButton(onClick = { onChoice(LeaveChoice.DISCARD) }) { Text(stringResource(R.string.prepare_leave_discard)) }
                 } else {
-                    TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(R.string.prepare_leave_go)) }
+                    // Nothing to save when only the slice would go.
+                    val leave = if (prompt.plateChanged) R.string.prepare_leave_go else R.string.prepare_leave
+                    TextButton(onClick = { onChoice(LeaveChoice.KEEP) }) { Text(stringResource(leave)) }
                 }
                 TextButton(onClick = { onChoice(null) }) { Text(stringResource(R.string.prepare_leave_stay)) }
             }
@@ -465,30 +571,128 @@ fun PrepareScreen(
     onPickFile: (VolumeKind) -> Unit = {},
     /** The selected object's settings, or one of its parts' ([volume]) or height ranges' ([range]). */
     onOpenObjectSettings: (volume: Int?, range: Int?) -> Unit = { _, _ -> },
+    /** Something (the settings panel) covers the plate: it shows a still of it, which can be blurred. */
+    plateCovered: Boolean = false,
 ) {
+    // A GL surface can't be blurred: a still of it goes on top while covered.
+    PrepareFeel(state)
+    var sliceDetails by rememberSaveable { mutableStateOf(false) }
+    var dockOpen by rememberSaveable { mutableStateOf(false) }
+    // What prints it (set once, changed rarely): in a sheet, off the dock.
+    var presetsOpen by rememberSaveable { mutableStateOf(false) }
+    // The plate's turning and sizing wheels show in the dock, off the plate.
+    val wheelSlot = remember { WheelSlot() }
+    var sending by rememberSaveable { mutableStateOf(false) }
+    var stillRequest by remember { mutableIntStateOf(0) }
+    // The plate's frost (under the dock, fading in above it): a picture of the plate, taken
+    // anew whenever the view or the plate may have changed.
+    var frostRequest by remember { mutableIntStateOf(0) }
+    var frost by remember { mutableStateOf<ImageBitmap?>(null) }
+    var plateStill by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(plateCovered) {
+        if (plateCovered) stillRequest++ else plateStill = null
+    }
+    // The glass here sees the plate's frost (the plate itself, a GL surface, can't be seen
+    // through): over the frost it bends that; over the clear plate it's a tinted pane.
+    val plateGlass = rememberGlassSource()
+    CompositionLocalProvider(LocalGlassBackdrop provides plateGlass) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { Text(state.project?.objects?.firstOrNull()?.name ?: stringResource(R.string.prepare_title)) },
+            GlassTopBar(
+                title = {
+                    Text(
+                        state.project?.objects?.firstOrNull()?.name ?: stringResource(R.string.prepare_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                // Back and the print settings at the left (the settings panel opens from that side),
+                // slicing's next step and the menu at the right: the sides weigh about the same.
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.prepare_back))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.prepare_back))
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            BadgedBox(badge = { if (state.changedSettings > 0) Badge { Text(state.changedSettings.toString()) } }) {
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.prepare_settings))
+                            }
+                        }
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        BadgedBox(badge = { if (state.changedSettings > 0) Badge { Text(state.changedSettings.toString()) } }) {
-                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.prepare_settings))
-                        }
+                    // Slicing's next step at the top right: slice, cancel (with its progress), send.
+                    if (state.project != null) {
+                        // The button (44 dp) sits 4 dp in from the cluster's edge on every side, as it
+                        // does above and below (the cluster pads 2 dp round 48 dp icon buttons), so its
+                        // octagon runs parallel to the cluster's.
+                        Spacer(Modifier.width(2.dp))
+                        SliceAction(state, onIntent, onSend = { sending = true })
+                        Spacer(Modifier.width(4.dp))
                     }
                     ProjectMenu(state, onIntent)
                 },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
-            Box(Modifier.fillMaxWidth().weight(0.55f)) {
+        // The plate gets the screen; the dock floats over its bottom, folded to a slim bar
+        // (presets at a glance, how slicing went) until pulled up or tapped open.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        // The screen, shared as everywhere (PlateSplit): upright, the plate centres in the upper
+        // half and the dock opens no higher than the middle; on its side, the dock stands at the
+        // left (its share), the plate centres in the rest at the right.
+        val wide = PlateSplit.wide(maxWidth, maxHeight)
+        val topPad = padding.calculateTopPadding()
+        val bottomPad = padding.calculateBottomPadding()
+        val startPad = padding.calculateStartPadding(layoutDirection)
+        val screenWidth = startPad + maxWidth + padding.calculateEndPadding(layoutDirection)
+        val screenHeight = topPad + maxHeight + bottomPad
+        val sideWidth = screenWidth * (1f - PlateSplit.WIDE) - startPad
+        // Upright, the dock and the toolbar riding on it keep to the lower half.
+        val dockMax = screenHeight * (1f - PlateSplit.UPRIGHT) - bottomPad - TOOLBAR_ROOM
+        val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
+        // A tool or the preview needs its panel: the dock opens for it.
+        // So does a selected object (its handle modes and wheel are there).
+        val needsPanel = preview != null || state.meshTool != null || state.paint != null || state.selection != null
+        LaunchedEffect(needsPanel) { if (needsPanel) dockOpen = true }
+        var peek by remember { mutableIntStateOf(0) }
+        var docked by remember { mutableIntStateOf(0) }
+        val peekDp = with(LocalDensity.current) { peek.toDp() }
+        // What the opened dock covers of the plate's foot (an empty plate's choices rise above it).
+        val dockCover = if (wide) 0.dp else with(LocalDensity.current) { (docked - peek).coerceAtLeast(0).toDp() }
+        // Upright, what's left on the plate keeps to the upper half, open dock or not.
+        val footInset = if (wide) 0.dp else (dockMax + TOOLBAR_ROOM - peekDp).coerceAtLeast(0.dp)
+        // The plate reaches under the top bar and under the dock: no edge cuts it off; the
+        // dock stands on frost that comes on gradually above it.
+        val topBleed = topPad
+        val sideBleed = if (wide) sideWidth else 0.dp
+        val footBleed = if (wide) 0.dp else peekDp
+        val bleedArea = Modifier.fillMaxSize().bleed(top = topBleed, bottom = footBleed, start = sideBleed)
+        // The plate's part no menu covers, in the view (which starts at the screen's top, past the
+        // start padding): under the top bar, down to the middle (upright) or right of the dock.
+        val focus = with(density) {
+            val left = if (wide) (screenWidth * (1f - PlateSplit.WIDE)).toPx() else 0f
+            val bottom = if (wide) (screenHeight - bottomPad - TOOLBAR_ROOM).toPx() else (screenHeight * PlateSplit.UPRIGHT).toPx()
+            Rect(left, topPad.toPx(), screenWidth.toPx(), bottom).translate(-startPad.toPx(), 0f)
+        }
+        val dark = state.darkBuildArea && isSystemInDarkTheme()
+        var plateOrigin by remember { mutableStateOf(Offset.Zero) }
+        var dockEdge by remember { mutableFloatStateOf(Float.NaN) }
+        var cardEdge by remember { mutableFloatStateOf(Float.NaN) }
+        val empty = state.project?.objects?.isEmpty() == true && preview == null && state.plateTask == null
+        var toolbarEdge by remember { mutableFloatStateOf(Float.NaN) }
+        // The plate's tools, at hand while nothing else has the dock (a tool, painting, the preview).
+        val turning = state.selection != null && state.group.isEmpty() && state.plateEditable && state.handleMode != HandleMode.MOVE
+        val toolbar = state.project != null && preview == null && state.paint == null && state.meshTool == null && !turning && !empty
+        LaunchedEffect(state.plateRevision, state.bed, state.selection, preview?.layers, preview?.summary?.id, dark, wide, focus, state.project?.objects?.size) {
+            delay(FROST_SETTLE_MILLIS)
+            frostRequest++
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().padding(bottom = footBleed, start = sideBleed).onGloballyPositioned { plateOrigin = it.positionInRoot() }) {
                 PlateViewport(
                     bed = state.bed,
                     project = state.project?.id,
@@ -509,6 +713,24 @@ fun PrepareScreen(
                     onLaidOnFace = { onIntent(PrepareIntent.LaidOnFace(it)) },
                     highlightedVolume = list.selectedVolume,
                     handleMode = state.handleMode,
+                    handleTransform = if (list.selectedVolume != null) list.volume?.transform else state.transform,
+                    // The plate's own wheels sit above the whole dock (it reaches under it).
+                    footInset = footInset + footBleed,
+                    startInset = sideBleed,
+                    focus = focus,
+                    wheelSlot = wheelSlot,
+                    // The view starts at the screen's top: the toolbar's or the dock's top, as they move.
+                    clearBottom = {
+                        listOf(
+                            if (toolbar) toolbarEdge else Float.NaN,
+                            if (wide) Float.NaN else dockEdge,
+                        ).filter { !it.isNaN() }.minOrNull() ?: Float.NaN
+                    },
+                    darkScene = dark,
+                    onViewSettled = { frostRequest++ },
+                    textSizeMm = tools.emboss.let { emboss ->
+                        if (emboss.mode == EmbossMode.TEXT) emboss.letterHeightMm else emboss.svgWidthMm.takeIf { it > 0 } ?: emboss.size?.first
+                    },
                     paint = state.paint,
                     paintPalette = state.paint?.let { paletteFor(it.kind, state.choices.slotColoursOrDefault()) }.orEmpty(),
                     // Parts in their filament's colour, as the desktop draws them, one filament or several.
@@ -558,10 +780,60 @@ fun PrepareScreen(
                     onTextMoved = { tools.onEmboss(EmbossIntent.Moved) },
                     onTextResize = { tools.onEmboss(EmbossIntent.Resize(it)) },
                     onSurfaceTap = { pick -> tools.onEmboss(EmbossIntent.PlaceOn(pick)) },
-                    modifier = Modifier.fillMaxSize(),
+                    snapshotRequest = stillRequest + frostRequest,
+                    // Small for the frost (it softens and stretches it); half size for the still shown,
+                    // blurred, behind the settings panel, so it stays crisp under the blur.
+                    snapshotScale = if (plateCovered) COVERED_PICTURE_SCALE else FROST_PICTURE_SCALE,
+                    onSnapshot = { still ->
+                        frost = still
+                        if (plateCovered) plateStill = still
+                    },
+                    modifier = bleedArea,
                 )
-                if (state.project != null && preview == null && state.paint == null && state.meshTool == null) {
-                    PlateToolbar(state, onIntent, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                plateStill?.let { still ->
+                    Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = bleedArea)
+                }
+                // Frost from just above the dock (or the empty plate's choices) down: no line between.
+                val edge = listOf(
+                    dockEdge,
+                    if (empty && !wide) cardEdge else Float.NaN,
+                    if (toolbar && !wide) toolbarEdge else Float.NaN,
+                ).filter { !it.isNaN() }.minOrNull()
+                if (edge != null) {
+                    val feather = if (wide) 96.dp else 140.dp
+                    val lead = with(density) { (feather - 12.dp).toPx() }
+                    // The view starts at the screen's top and past the start padding.
+                    ProgressiveFrost(
+                        still = frost,
+                        clearUntil = if (wide) edge - with(density) { startPad.toPx() } + lead else edge - lead,
+                        feather = feather,
+                        across = wide,
+                        reverse = wide,
+                        modifier = bleedArea.glassSource(plateGlass),
+                    )
+                }
+                // An empty plate asks for something to print, in its lower half; the upper shows the plate
+                // (on its side, the dock at the left holds the choices).
+                if (empty && !wide) {
+                    EmptyPlateCard(
+                        onIntent,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = dockCover)
+                            .onGloballyPositioned { cardEdge = it.boundsInRoot().top },
+                    )
+                }
+                // Turning or sizing an object, the plate's foot holds the thumbwheel instead of the toolbar.
+                if (toolbar) {
+                    // Upright it rides on the dock, in the lower half; on its side, at the plate's foot.
+                    PlateToolbar(
+                        state,
+                        onIntent,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + dockCover)
+                            .onGloballyPositioned { toolbarEdge = it.boundsInRoot().top },
+                    )
                 }
                 val gestureHint = when {
                     state.paint != null -> R.string.prepare_paint_gestures
@@ -573,35 +845,34 @@ fun PrepareScreen(
                     else -> null
                 }
                 if (gestureHint != null && preview == null) {
+                    // At the top, between undo and redo: the foot holds the tools' wheels and panels.
                     Text(
                         stringResource(gestureHint),
                         style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(8.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.small)
+                            .align(Alignment.TopCenter)
+                            .padding(start = 64.dp, end = 64.dp, top = 12.dp)
+                            .glass(MaterialTheme.shapes.medium, blur = false)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
-                if (preview == null && state.selection != null && state.group.isEmpty() && state.plateEditable && state.meshTool == null) {
-                    HandleModePicker(
-                        mode = state.handleMode,
-                        onMode = { onIntent(PrepareIntent.SetHandleMode(it)) },
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
-                    )
-                }
                 if (state.project != null && preview == null && (state.meshTool == null || state.meshTool == MeshTool.EMBOSS)) {
-                    Row(
-                        Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        FilledTonalIconButton(onClick = { onIntent(PrepareIntent.Undo) }, enabled = state.canUndo && state.historyUsable) {
-                            Icon(OrcaIcons.Undo, contentDescription = stringResource(R.string.prepare_undo))
-                        }
-                        FilledTonalIconButton(onClick = { onIntent(PrepareIntent.Redo) }, enabled = state.canRedo && state.historyUsable) {
-                            Icon(OrcaIcons.Redo, contentDescription = stringResource(R.string.prepare_redo))
-                        }
-                    }
+                    // Undo in the top left corner, redo mirroring it in the top right.
+                    GlassIconButton(
+                        icon = OrcaIcons.Undo,
+                        contentDescription = stringResource(R.string.prepare_undo),
+                        onClick = { onIntent(PrepareIntent.Undo) },
+                        enabled = state.canUndo && state.historyUsable,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    )
+                    GlassIconButton(
+                        icon = OrcaIcons.Redo,
+                        contentDescription = stringResource(R.string.prepare_redo),
+                        onClick = { onIntent(PrepareIntent.Redo) },
+                        enabled = state.canRedo && state.historyUsable,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    )
                 }
                 PlateStatus(
                     state,
@@ -614,25 +885,9 @@ fun PrepareScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 8.dp, bottom = 88.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 88.dp + footInset)
                             .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-                val selectedName = state.selectedObjectName
-                if (preview == null && selectedName != null && state.plateTask == null && state.plateNotice == null) {
-                    Text(
-                        if (state.group.isEmpty()) {
-                            stringResource(R.string.prepare_selection_hint, selectedName)
-                        } else {
-                            pluralStringResource(R.plurals.prepare_group_hint, state.selected.size, state.selected.size)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.small)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
@@ -647,19 +902,40 @@ fun PrepareScreen(
                     )
                 }
             }
-            if (state.project != null) {
-                PlateStrip(state, onIntent, Modifier.fillMaxWidth().padding(vertical = 4.dp))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.45f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+            Dock(
+                open = dockOpen || wide,
+                onOpenChange = { dockOpen = it },
+                summary = dockSummary(state),
+                onFolded = { peek = it },
+                side = wide,
+                maxHeight = dockMax,
+                onSummary = { presetsOpen = true },
+                modifier = if (wide) {
+                    Modifier.align(Alignment.CenterStart).width(sideWidth).fillMaxHeight()
+                        .onGloballyPositioned { dockEdge = it.boundsInRoot().right }
+                } else {
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged { docked = it.height }
+                        .onGloballyPositioned { dockEdge = it.boundsInRoot().top }
+                },
+                bar = { SliceStatus(state, onDetails = { sliceDetails = true }) },
             ) {
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                PresetBar(state, onIntent, onOpenSettings)
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (empty && wide) EmptyPlateCard(onIntent, Modifier.align(Alignment.CenterHorizontally))
+                if (state.project != null) PlateStrip(state, onIntent, Modifier.fillMaxWidth())
+                if (preview == null && state.selection != null && state.group.isEmpty() && state.plateEditable && state.meshTool == null) {
+                    HandleModePicker(
+                        mode = state.handleMode,
+                        onMode = { onIntent(PrepareIntent.SetHandleMode(it)) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+                wheelSlot.content?.invoke(Modifier.fillMaxWidth())
+                // The selected object's or the tool's panel; the dock scrolls past its most (half
+                // the screen at the foot) only on a screen too short for it.
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                 if (preview == null && state.meshTool == MeshTool.CUT) {
                     CutPanel(cut, state.selectedObjectName.orEmpty(), onCutIntent)
                 } else if (preview == null && state.meshTool == MeshTool.LAYERS) {
@@ -711,8 +987,209 @@ fun PrepareScreen(
                 (state.preview as? PreviewUiState.Failed)?.let {
                     Text(stringResource(R.string.prepare_preview_failed, it.message), color = MaterialTheme.colorScheme.error)
                 }
-                SliceCard(state, onIntent, onOpenSetting)
-                if (state.slice is SliceUiState.Done) PrintHostCard(state.printHost, state.choices, onIntent)
+                }
+            }
+        }
+        }
+    }
+    }
+    if (presetsOpen) {
+        ModalBottomSheet(onDismissRequest = { presetsOpen = false }) {
+            Column(
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.prepare_presets_title), style = MaterialTheme.typography.titleLarge)
+                PresetBar(state, onIntent)
+            }
+        }
+    }
+    state.unsaved?.let { prompt ->
+        key(prompt) {
+            UnsavedChangesDialog(
+                changes = prompt.changes,
+                from = prompt.from,
+                to = prompt.to,
+                canSave = true,
+                error = prompt.error,
+                onKeep = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Keep)) },
+                onDiscard = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Discard)) },
+                onSave = { name -> onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Save(name))) },
+                onDismiss = { onIntent(PrepareIntent.ResolveUnsaved(null)) },
+            )
+        }
+    }
+    if (sliceDetails && (state.slice is SliceUiState.Done || state.slice is SliceUiState.Failed)) SliceDetailsSheet(state, onIntent, onOpenSetting) { sliceDetails = false }
+    if (sending && state.slice is SliceUiState.Done) {
+        ModalBottomSheet(onDismissRequest = { sending = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                PrintHostCard(state.printHost, state.choices, onIntent)
+            }
+        }
+    }
+}
+
+/** Kept for the plate's toolbar at the foot of its part of the screen: the plate centres above it. */
+private val TOOLBAR_ROOM = 88.dp
+
+/** How long after a change the plate is pictured for its frost (it has drawn by then). */
+private const val FROST_SETTLE_MILLIS = 150L
+
+
+/**
+ * Slicing's next step, at the top right: Slice; while slicing, its progress
+ * (a tap cancels); once sliced, Send. Each swaps in with a springy pop.
+ */
+@Composable
+private fun SliceAction(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onSend: () -> Unit) {
+    val slice = state.slice
+    val step = when (slice) {
+        is SliceUiState.Running -> SliceStep.CANCEL
+        is SliceUiState.Done -> SliceStep.SEND
+        else -> SliceStep.SLICE
+    }
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            (fadeIn(OrcaMotion.smooth()) + scaleIn(OrcaMotion.bouncy(), initialScale = 0.8f)) togetherWith
+                (fadeOut(OrcaMotion.snappy()) + scaleOut(OrcaMotion.snappy(), targetScale = 0.9f)) using
+                SizeTransform(clip = false) { _, _ -> OrcaMotion.bouncy() }
+        },
+        contentAlignment = Alignment.CenterEnd,
+        label = "sliceStep",
+    ) { shown ->
+        val padding = PaddingValues(horizontal = 18.dp)
+        when (shown) {
+            SliceStep.SLICE -> Button(
+                onClick = { onIntent(PrepareIntent.Slice) },
+                enabled = state.instancesOn(state.currentPlate) > 0,
+                contentPadding = padding,
+                modifier = Modifier.height(SLICE_ACTION_HEIGHT),
+            ) { Text(stringResource(R.string.prepare_slice_short)) }
+            SliceStep.CANCEL -> {
+                val percent = (slice as? SliceUiState.Running)?.percent?.coerceIn(0, 100) ?: 0
+                val cancel = stringResource(R.string.prepare_slice_cancel)
+                FilledTonalButton(
+                    onClick = { onIntent(PrepareIntent.CancelSlice) },
+                    contentPadding = PaddingValues(start = 12.dp, end = 14.dp),
+                    modifier = Modifier.height(SLICE_ACTION_HEIGHT).semantics { contentDescription = cancel },
+                ) {
+                    CircularProgressIndicator(progress = { percent / 100f }, modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("$percent%", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+            SliceStep.SEND -> Button(onClick = onSend, contentPadding = padding, modifier = Modifier.height(SLICE_ACTION_HEIGHT)) {
+                Text(stringResource(R.string.prepare_send))
+            }
+        }
+    }
+}
+
+/** Slicing's next step. */
+private enum class SliceStep { SLICE, CANCEL, SEND }
+
+/** The slice button's height: it sits among the top bar's icon buttons. */
+private val SLICE_ACTION_HEIGHT = 44.dp
+
+/**
+ * How slicing is going, at the dock's foot: its progress, what it came to (a
+ * tap shows the details and what to check) or why it failed. Nothing until
+ * something is sliced.
+ */
+@Composable
+private fun SliceStatus(state: PrepareUiState, onDetails: () -> Unit) {
+    val slice = state.slice
+    if (slice is SliceUiState.Idle && state.presets != null) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (slice is SliceUiState.Running) {
+            LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        val (headline, detail) = sliceSummary(state)
+        val failed = slice is SliceUiState.Failed
+        val hasDetails = slice is SliceUiState.Done || (failed && (slice as SliceUiState.Failed).details.isNotEmpty())
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .clickable(enabled = hasDetails, onClick = onDetails)
+                .padding(vertical = 4.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                headline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            detail?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (slice is SliceUiState.Done && slice.warnings.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The slice status's line and, under it, the smaller one (or none). */
+@Composable
+private fun sliceSummary(state: PrepareUiState): Pair<String, String?> = when (val slice = state.slice) {
+    SliceUiState.Idle -> (if (state.presets == null) stringResource(R.string.prepare_slice_no_presets_short) else "") to null
+    is SliceUiState.Running -> {
+        val all = state.slicingAll
+        (if (all == null) "${slice.percent}% · ${slice.message}" else stringResource(R.string.prepare_slice_plate_of, all.first, all.second, slice.percent, slice.message)) to null
+    }
+    is SliceUiState.Done -> {
+        val statistics = slice.statistics
+        val minutes = (statistics.printTimeSeconds / 60).toInt()
+        stringResource(
+            R.string.prepare_slice_summary,
+            minutes / 60,
+            minutes % 60,
+            String.format(Locale.ROOT, "%.1f", statistics.filamentUsedGrams),
+            statistics.layerCount,
+        ) to if (slice.warnings.isEmpty()) {
+            stringResource(R.string.prepare_slice_see_details)
+        } else {
+            pluralStringResource(R.plurals.prepare_slice_checks, slice.warnings.size, slice.warnings.size)
+        }
+    }
+    SliceUiState.Canceled -> stringResource(R.string.prepare_slice_canceled) to null
+    is SliceUiState.Failed -> slice.message to stringResource(R.string.prepare_slice_see_details).takeIf { slice.details.isNotEmpty() }
+}
+
+/** What slicing found: the statistics and what to check, with their fixes. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SliceDetailsSheet(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSetting: (String) -> Unit, onDismiss: () -> Unit) {
+    val onFix: (SliceFix) -> Unit = { fix ->
+        onDismiss()
+        if (fix is SliceFix.OpenSetting) onOpenSetting(fix.key) else onIntent(PrepareIntent.ApplySliceFix(fix))
+    }
+    val objects = state.project?.objects.orEmpty()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.prepare_slice_details_title), style = MaterialTheme.typography.titleLarge)
+            when (val slice = state.slice) {
+                is SliceUiState.Done -> {
+                    SliceStatisticsView(slice.statistics)
+                    SliceMessagesView(slice.warnings, objects, onFix)
+                }
+                is SliceUiState.Failed -> {
+                    Text(slice.message, color = MaterialTheme.colorScheme.error)
+                    SliceMessagesView(slice.details, objects, onFix)
+                }
+                else -> Unit
             }
         }
     }
@@ -727,7 +1204,7 @@ private fun PlateModeToggle(showingPreview: Boolean, onShowPreview: (Boolean) ->
             SegmentedButton(
                 selected = showingPreview == (index == 1),
                 onClick = { onShowPreview(index == 1) },
-                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                shape = SegmentedButtonDefaults.itemShape(index, labels.size, baseShape = OctagonShape),
             ) { Text(stringResource(label)) }
         }
     }
@@ -746,13 +1223,10 @@ private enum class PresetField(val kind: PresetKind?) {
  * filament chips (shared with the start screen) and the way into every setting.
  */
 @Composable
-private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSettings: () -> Unit) {
+private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf<PresetField?>(null) }
     val choices = state.choices
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    CenteredScrollRow(contentPadding = PaddingValues(0.dp)) {
         PresetChip(stringResource(R.string.prepare_preset_vendor), choices.vendor, enabled = choices.vendors.isNotEmpty()) { choosing = PresetField.VENDOR }
         PresetChip(
             stringResource(R.string.prepare_preset_printer),
@@ -766,17 +1240,6 @@ private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, 
             enabled = choices.processes.isNotEmpty(),
             modified = PresetKind.PROCESS in state.modifiedKinds,
         ) { choosing = PresetField.PROCESS }
-        FilledTonalButton(onClick = onOpenSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                if (state.changedSettings > 0) {
-                    stringResource(R.string.prepare_all_settings_changed, state.changedSettings)
-                } else {
-                    stringResource(R.string.prepare_all_settings)
-                },
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
     }
     FilamentBar(choices, onIntent, modified = PresetKind.FILAMENT in state.modifiedKinds)
     if (choices.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -811,30 +1274,15 @@ private fun PresetBar(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, 
             markLabel = stringResource(R.string.prepare_preset_yours),
         )
     }
-    state.unsaved?.let { prompt ->
-        key(prompt) {
-            UnsavedChangesDialog(
-                changes = prompt.changes,
-                from = prompt.from,
-                to = prompt.to,
-                canSave = true,
-                error = prompt.error,
-                onKeep = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Keep)) },
-                onDiscard = { onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Discard)) },
-                onSave = { name -> onIntent(PrepareIntent.ResolveUnsaved(UnsavedChoice.Save(name))) },
-                onDismiss = { onIntent(PrepareIntent.ResolveUnsaved(null)) },
-            )
-        }
-    }
 }
 
 @Composable
 private fun PresetChip(label: String, value: String?, enabled: Boolean, modified: Boolean = false, onClick: () -> Unit) {
-    Surface(
+    GlassSurface(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        blur = false,
     ) {
         Column(Modifier.widthIn(max = 220.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
@@ -856,6 +1304,7 @@ private fun PresetChip(label: String, value: String?, enabled: Boolean, modified
 @Composable
 private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent) -> Unit) {
     val summary = preview.summary
+    val haptics = rememberHaptics()
     StatusCard(title = stringResource(R.string.prepare_preview_title)) {
         val zs = summary.layerZs
         Text(
@@ -872,7 +1321,10 @@ private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent)
             RangeSlider(
                 value = preview.layers.first.toFloat()..preview.layers.last.toFloat(),
                 onValueChange = { range ->
-                    onIntent(PrepareIntent.SetPreviewLayers(range.start.roundToInt()..range.endInclusive.roundToInt()))
+                    val layers = range.start.roundToInt()..range.endInclusive.roundToInt()
+                    // A tick for every layer the slider passes.
+                    if (layers != preview.layers) haptics.detent(major = layers.last % 10 == 0 || layers.first % 10 == 0)
+                    onIntent(PrepareIntent.SetPreviewLayers(layers))
                 },
                 valueRange = 0f..(summary.layerCount - 1).toFloat(),
                 modifier = Modifier.fillMaxWidth(),
@@ -900,82 +1352,6 @@ private fun ToolpathColoring.labelRes(): Int = when (this) {
     ToolpathColoring.VolumetricFlowRate -> R.string.prepare_coloring_flow
     ToolpathColoring.LayerTime -> R.string.prepare_coloring_layer_time
     ToolpathColoring.Filament -> R.string.prepare_coloring_filament
-}
-
-@Composable
-private fun SliceCard(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, onOpenSetting: (String) -> Unit = {}) {
-    val onFix: (SliceFix) -> Unit = { fix ->
-        if (fix is SliceFix.OpenSetting) onOpenSetting(fix.key) else onIntent(PrepareIntent.ApplySliceFix(fix))
-    }
-    val objects = state.project?.objects.orEmpty()
-    StatusCard(title = stringResource(R.string.prepare_slice_title)) {
-        if (state.presets == null) {
-            Text(stringResource(R.string.prepare_slice_no_presets), style = MaterialTheme.typography.bodySmall)
-        }
-        if (state.changedSettings > 0) {
-            Text(
-                stringResource(R.string.prepare_settings_changed, state.changedSettings),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        state.project?.let { project ->
-            val triangles = project.objects.sumOf { it.triangles }
-            Text(
-                stringResource(R.string.prepare_model_info, project.objects.size, triangles),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        when (val slice = state.slice) {
-            SliceUiState.Idle -> Unit
-            is SliceUiState.Running -> {
-                LinearProgressIndicator(progress = { slice.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-                val all = state.slicingAll
-                Text(
-                    if (all == null) {
-                        "${slice.percent}% · ${slice.message}"
-                    } else {
-                        stringResource(R.string.prepare_slice_plate_of, all.first, all.second, slice.percent, slice.message)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            is SliceUiState.Done -> {
-                SliceStatisticsView(slice.statistics)
-                SliceMessagesView(slice.warnings, objects, onFix)
-            }
-            SliceUiState.Canceled -> Text(stringResource(R.string.prepare_slice_canceled))
-            is SliceUiState.Failed -> if (slice.details.isEmpty()) {
-                Text(slice.message, color = MaterialTheme.colorScheme.error)
-            } else {
-                SliceMessagesView(slice.details, objects, onFix)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val running = state.slice is SliceUiState.Running
-            if (running) {
-                TonalPillButton(
-                    text = stringResource(R.string.prepare_slice_cancel),
-                    onClick = { onIntent(PrepareIntent.CancelSlice) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (!running && state.plates.size > 1) {
-                TonalPillButton(
-                    text = stringResource(R.string.prepare_slice_all),
-                    onClick = { onIntent(PrepareIntent.SliceAll) },
-                    enabled = state.platesToSlice.isNotEmpty() && state.canSwitchPlate,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            PrimaryPillButton(
-                text = stringResource(R.string.prepare_slice_action),
-                onClick = { onIntent(PrepareIntent.Slice) },
-                enabled = state.project != null && !running && state.instancesOn(state.currentPlate) > 0,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
 }
 
 @Composable
@@ -1157,21 +1533,20 @@ private fun slotLabel(loaded: List<FilamentSlotState>, slot: FilamentSlotState):
 private fun SlotDot(slot: FilamentSlotState) {
     Box(
         Modifier.padding(end = 6.dp).size(14.dp)
-            .background(slot.colour?.let(::parseFilamentColour) ?: Color.Gray, CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            .background(slot.colour?.let(::parseFilamentColour) ?: Color.Gray, OctagonShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, OctagonShape),
     )
 }
 
 /** Move, rotate or scale: what the handles at the plate's right edge do, as the desktop's gizmo toolbar. */
 @Composable
 private fun HandleModePicker(mode: HandleMode, onMode: (HandleMode) -> Unit, modifier: Modifier = Modifier) {
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        tonalElevation = 2.dp,
+        blur = false,
     ) {
-        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (entry in HandleMode.entries) {
                 FilterChip(
                     selected = mode == entry,
@@ -1206,3 +1581,55 @@ data class ObjectToolsUi(
     val onTexture: (TextureIntent) -> Unit = {},
     val onPickTexture: () -> Unit = {},
 )
+
+/**
+ * What the plate's moments feel like: a tick as an object is picked, a light
+ * tick every tenth of a slice, a swell and two clicks when it's done (two
+ * knocks when it fails), the same when a print is sent or isn't. Only on
+ * changes seen here: coming back to the screen plays nothing.
+ */
+@Composable
+private fun PrepareFeel(state: PrepareUiState) {
+    val haptics = rememberHaptics()
+    var selection by remember { mutableStateOf(state.selection) }
+    LaunchedEffect(state.selection) {
+        if (state.selection != null && state.selection != selection) haptics.tick()
+        selection = state.selection
+    }
+    val slice = state.slice
+    var sliced by remember { mutableStateOf(slice) }
+    val tenth = (slice as? SliceUiState.Running)?.percent?.div(10)
+    var lastTenth by remember { mutableStateOf(tenth) }
+    LaunchedEffect(tenth) {
+        if (tenth != null && lastTenth != null && tenth > lastTenth!!) haptics.tick()
+        lastTenth = tenth
+    }
+    LaunchedEffect(slice::class) {
+        if (sliced is SliceUiState.Running) {
+            when (slice) {
+                is SliceUiState.Done -> haptics.success()
+                is SliceUiState.Failed -> haptics.error()
+                else -> Unit
+            }
+        }
+        sliced = slice
+    }
+    val status = state.printHost.status
+    var sent by remember { mutableStateOf(status) }
+    LaunchedEffect(status::class) {
+        if (sent is PrintHostStatus.Sending) {
+            when (status) {
+                is PrintHostStatus.Sent -> haptics.success()
+                is PrintHostStatus.Failed -> haptics.error()
+                else -> Unit
+            }
+        }
+        sent = status
+    }
+}
+
+/** The size of the plate's picture for the frost, of the view's. */
+private const val FROST_PICTURE_SCALE = 0.1f
+
+/** The size of the plate's still behind the settings panel, of the view's. */
+private const val COVERED_PICTURE_SCALE = 0.5f

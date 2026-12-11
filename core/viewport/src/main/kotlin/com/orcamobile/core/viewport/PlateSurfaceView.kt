@@ -2,7 +2,12 @@ package com.orcamobile.core.viewport
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
+import android.view.PixelCopy
 import androidx.compose.ui.geometry.Offset
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.TexturePreviews
@@ -35,6 +40,10 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     /** Native viewport handle; 0 while detached. Read on the GL thread. */
     @Volatile
     private var handle = 0L
+    @Volatile
+    private var dark = false
+    private var focus = FloatArray(4)
+    private var showcase: Int? = null
 
     private var bed: FloatArray? = null
     private var bedHeight = 0f
@@ -46,6 +55,35 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     private var selection: InstanceRef? = null
     private var filamentColours = FloatArray(0)
     private var wipeTower = FloatArray(0)
+
+    /** Wants the next frame as a picture; read and cleared on the GL thread. */
+    @Volatile
+    private var snapshotWanted: (() -> Unit)? = null
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+
+    /**
+     * Draws a frame and hands it to [onReady] on the main thread, [scale] times
+     * the surface's size: for a still to show (blurred) where a GL surface can't
+     * be blurred. Copied by the system's compositor, scaled on the way
+     * (PixelCopy): the GL thread never stops to read the frame back, so the
+     * plate keeps its frame rate.
+     */
+    fun snapshot(scale: Float, onReady: (Bitmap) -> Unit) {
+        snapshotWanted = {
+            // Once the frame is on screen (it's swapped after onDrawFrame): a frame later.
+            post {
+                postOnAnimation {
+                    val w = (surfaceWidth * scale).toInt()
+                    val h = (surfaceHeight * scale).toInt()
+                    if (w <= 0 || h <= 0 || !holder.surface.isValid) return@postOnAnimation
+                    val still = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    PixelCopy.request(this, still, { result -> if (result == PixelCopy.SUCCESS) onReady(still) }, Handler(Looper.getMainLooper()))
+                }
+            }
+        }
+        requestRender()
+    }
 
     init {
         setEGLContextClientVersion(3)
@@ -59,6 +97,9 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         if (handle == 0L) {
             handle = NativeViewport.nativeCreate()
             bed?.let { NativeViewport.nativeSetBed(handle, it, bedHeight) }
+            NativeViewport.nativeSetDark(handle, dark)
+            NativeViewport.nativeSetFocus(handle, focus[0], focus[1], focus[2], focus[3])
+            if (showcase != null) NativeViewport.nativeSetShowcase(handle, true)
             NativeViewport.nativeSetFilamentColours(handle, filamentColours)
             NativeViewport.nativeShowWipeTower(handle, wipeTower)
             if (projectHandle != 0L) showProjectOnGlThread(projectHandle)
@@ -68,9 +109,13 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             cutJson?.let { json -> if (projectHandle != 0L) NativeViewport.nativeCutShow(handle, projectHandle, json, cutShowsFace) }
         }
         super.onAttachedToWindow()
+        if (showcase != null) showcaseTicks.start()
     }
 
     override fun onDetachedFromWindow() {
+        showcaseTicks.stop()
+        removeCallbacks(cameraSettled)
+        drawnLight = false
         super.onDetachedFromWindow() // stops and joins the GL thread
         stopPainting()
         stopRelief()
@@ -172,6 +217,75 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
             .takeIf { it.isFinite() }
     }
 
+    /**
+     * The part of the view not covered by menus (px, in the view; null: all of
+     * it): the scene centres in it and is framed to it.
+     */
+    fun setFocus(left: Float, top: Float, right: Float, bottom: Float) {
+        val next = floatArrayOf(left, top, right, bottom)
+        if (next.contentEquals(focus)) return
+        focus = next
+        if (handle != 0L) {
+            NativeViewport.nativeSetFocus(handle, left, top, right, bottom)
+            requestRender()
+        }
+    }
+
+    /**
+     * The showcase: the parts printing up from the plate, the camera turning,
+     * drawn every frame; [round] starts it over when it changes (null: off,
+     * drawn only on change again).
+     */
+    fun setShowcase(round: Int?) {
+        if (round == showcase) return
+        val switched = (round == null) != (showcase == null)
+        showcase = round
+        // A new round starts over when its model arrives (the viewport restarts as its parts change).
+        if (handle != 0L && switched) NativeViewport.nativeSetShowcase(handle, round != null)
+        if (round != null && isAttachedToWindow) showcaseTicks.start() else showcaseTicks.stop()
+        requestRender()
+    }
+
+    /**
+     * The showcase's frames: one every other display frame on a 120 Hz screen
+     * (60 a second, smooth for a slow print and turntable), so the plate behind
+     * leaves the GPU to the interface in front, which keeps every frame.
+     */
+    private val showcaseTicks = object : Choreographer.FrameCallback {
+        private var running = false
+        private var last = 0L
+
+        fun start() {
+            if (running) return
+            running = true
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        fun stop() {
+            running = false
+            Choreographer.getInstance().removeFrameCallback(this)
+        }
+
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            if (frameTimeNanos - last >= SHOWCASE_FRAME_NANOS) {
+                last = frameTimeNanos
+                requestRender()
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    /** The build area by night (dark backdrop and floor) or by day. */
+    fun setDark(dark: Boolean) {
+        if (dark == this.dark) return
+        this.dark = dark
+        if (handle != 0L) {
+            NativeViewport.nativeSetDark(handle, dark)
+            requestRender()
+        }
+    }
+
     fun setBed(outline: FloatArray?, maxHeight: Float) {
         if (outline.contentEquals(bed) && maxHeight == bedHeight) return
         bed = outline
@@ -237,6 +351,11 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         NativeViewport.nativeEmbossRotate(h, project, target.instance.objectIndex, target.instance.instanceIndex, target.volume, radians)
     }
 
+    /** Stretches the text [target] in its plane by [factor] (its new size shown live); whether it did. */
+    fun embossStretch(target: EmbossTarget, factor: Float): Boolean = textEdit { h, project ->
+        NativeViewport.nativeEmbossStretch(h, project, target.instance.objectIndex, target.instance.instanceIndex, target.volume, factor)
+    }
+
     /** Where screen point (x, y) meets the bed, mm. */
     fun bedPoint(x: Float, y: Float): Offset? {
         val h = handle
@@ -249,6 +368,8 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     fun setPreview(preview: Long, layers: IntRange?, coloring: Int) {
         val previewChanged = preview != previewHandle
         if (!previewChanged && layers == layerRange && coloring == this.coloring) return
+        // A layer slider being dragged: drawn light, as while the camera moves, until it stops.
+        if (!previewChanged && layers != layerRange && coloring == this.coloring) drawLightly()
         previewHandle = preview
         layerRange = layers
         this.coloring = coloring
@@ -458,6 +579,9 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     fun liftVolume(x0: Float, y0: Float, x1: Float, y1: Float): Boolean =
         volumeEdit { h, project -> NativeViewport.nativeLiftVolume(h, project, x0, y0, x1, y1) }
 
+    /** Raises (negative: lowers) the picked volume by [mm]. */
+    fun liftVolumeBy(mm: Float): Boolean = volumeEdit { h, project -> NativeViewport.nativeLiftVolumeBy(h, project, mm) }
+
     fun rotateVolume(radians: Float): Boolean = volumeEdit { h, project -> NativeViewport.nativeRotateVolume(h, project, radians) }
 
     /** Turns the picked volume, or the selected object without one, about a world axis (0 X, 1 Y, 2 Z). */
@@ -525,17 +649,46 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         return action(h, project).also { if (it) requestRender() }
     }
 
-    fun orbit(dx: Float, dy: Float) = gesture { NativeViewport.nativeOrbit(it, dx, dy) }
+    fun orbit(dx: Float, dy: Float) = gesture(moves = true) { NativeViewport.nativeOrbit(it, dx, dy) }
 
-    fun pan(dx: Float, dy: Float) = gesture { NativeViewport.nativePan(it, dx, dy) }
+    fun pan(dx: Float, dy: Float) = gesture(moves = true) { NativeViewport.nativePan(it, dx, dy) }
 
-    fun zoom(factor: Float, focusX: Float, focusY: Float) = gesture { NativeViewport.nativeZoom(it, factor, focusX, focusY) }
+    fun zoom(factor: Float, focusX: Float, focusY: Float) = gesture(moves = true) { NativeViewport.nativeZoom(it, factor, focusX, focusY) }
 
     fun fit() = gesture { NativeViewport.nativeFit(it) }
 
-    private inline fun gesture(action: (Long) -> Unit) {
+    private var drawnLight = false
+
+    /** Nothing has moved for a moment: the toolpaths are drawn whole again. */
+    private val cameraSettled = Runnable {
+        drawnLight = false
+        val h = handle
+        if (h != 0L) {
+            NativeViewport.nativeSetCameraMoving(h, false)
+            requestRender()
+        }
+    }
+
+    /**
+     * Big prints' toolpaths are drawn light (their outside, as lines) while the camera or the
+     * layers shown change, so the plate keeps up with the finger; whole again a moment after the
+     * last change.
+     */
+    private fun drawLightly() {
         val h = handle
         if (h == 0L) return
+        if (!drawnLight) {
+            drawnLight = true
+            NativeViewport.nativeSetCameraMoving(h, true)
+        }
+        removeCallbacks(cameraSettled)
+        postDelayed(cameraSettled, CAMERA_SETTLE_MILLIS)
+    }
+
+    private inline fun gesture(moves: Boolean = false, action: (Long) -> Unit) {
+        val h = handle
+        if (h == 0L) return
+        if (moves) drawLightly()
         action(h)
         requestRender()
     }
@@ -556,11 +709,17 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+            surfaceWidth = width
+            surfaceHeight = height
             handle.takeIf { it != 0L }?.let { NativeViewport.nativeSurfaceChanged(it, width, height) }
         }
 
         override fun onDrawFrame(gl: GL10?) {
             handle.takeIf { it != 0L }?.let(NativeViewport::nativeDraw)
+            snapshotWanted?.let { copy ->
+                snapshotWanted = null
+                copy()
+            }
         }
     }
 
@@ -604,3 +763,9 @@ data class VolumeHit(val instance: InstanceRef, val volume: Int, val isPart: Boo
 
 /** What the handles at the plate's edge do (the desktop's move, rotate and scale gizmos). */
 enum class HandleMode { MOVE, ROTATE, SCALE }
+
+/** The showcase draws at most this often: 60 a second (a little under 1/60 s, for a 120 Hz clock's jitter). */
+private const val SHOWCASE_FRAME_NANOS = 15_000_000L
+
+/** How long after the last camera move the toolpaths are drawn whole again. */
+private const val CAMERA_SETTLE_MILLIS = 160L

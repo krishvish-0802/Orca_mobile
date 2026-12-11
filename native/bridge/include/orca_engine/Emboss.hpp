@@ -70,6 +70,10 @@ void emboss_move(Project& project, std::size_t volume, const FeaturePick& at);
 // Turns the embossed volume about its own normal.
 void emboss_rotate(Project& project, std::size_t object, std::size_t volume, double radians);
 
+// Stretches the text in its plane by `factor` about its middle: its size shown live,
+// until emboss_update() makes the shape anew at the new size (and drops the stretch).
+void emboss_stretch(Project& project, std::size_t object, std::size_t volume, double factor);
+
 // Puts the object back on the bed after a text moved (a raised text may reach below it).
 void emboss_settle(Project& project, std::size_t object);
 

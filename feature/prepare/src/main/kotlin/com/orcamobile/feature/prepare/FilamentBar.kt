@@ -3,20 +3,18 @@ package com.orcamobile.feature.prepare
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -40,9 +38,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.ChoiceSheet
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.PresetChoices
 import com.orcamobile.core.model.PresetKind
 
@@ -55,11 +55,7 @@ import com.orcamobile.core.model.PresetKind
 internal fun FilamentBar(choices: PresetChoices, onIntent: (PrepareIntent) -> Unit, modifier: Modifier = Modifier, modified: Boolean = false) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     val colours = choices.slotColoursOrDefault()
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    CenteredScrollRow(modifier, contentPadding = PaddingValues(0.dp)) {
         choices.slots.forEachIndexed { index, slot ->
             Surface(
                 onClick = { editing = index },
@@ -110,8 +106,8 @@ internal fun FilamentSwatch(colour: Color, number: Int, size: Int = 28) {
     Box(
         Modifier
             .size(size.dp)
-            .background(colour, CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            .background(colour, OctagonShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, OctagonShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -157,8 +153,8 @@ private fun FilamentSheet(choices: PresetChoices, index: Int, onIntent: (Prepare
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(colour, CircleShape)
-                            .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                            .background(colour, OctagonShape)
+                            .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, OctagonShape)
                             .clickable { onIntent(PrepareIntent.SetFilamentColour(index, hex)) },
                         contentAlignment = Alignment.Center,
                     ) {

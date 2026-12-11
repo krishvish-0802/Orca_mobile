@@ -38,7 +38,16 @@ internal object NativeEngine {
     /** `{"handle":"<id>","objects":[..]}` or `{"error": ...}`. Release the handle with [nativeProjectRelease]. */
     @JvmStatic external fun nativeProjectLoad(path: String): String
 
+    /** Several files on one plate; answers as [nativeProjectLoad]. */
+    @JvmStatic external fun nativeProjectLoadAll(paths: Array<String>): String
+
     @JvmStatic external fun nativeProjectObjects(handle: Long): String
+
+    @JvmStatic external fun nativeProjectEmpty(name: String): String
+
+    @JvmStatic external fun nativeProjectAddFiles(handle: Long, paths: Array<String>, x: Double, y: Double): String
+
+    @JvmStatic external fun nativeProjectAddShape(handle: Long, shape: Int, size: Double, x: Double, y: Double): String
 
     /**
      * A calibration test as a new project: `{"handle","objects","settings":{..},"name","notes":[..]}`

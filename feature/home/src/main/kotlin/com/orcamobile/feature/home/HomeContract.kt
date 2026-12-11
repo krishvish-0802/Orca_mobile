@@ -2,21 +2,35 @@ package com.orcamobile.feature.home
 
 import com.orcamobile.core.domain.presets.UnsavedChoice
 import com.orcamobile.core.domain.presets.UnsavedPrompt
+import com.orcamobile.core.domain.printer.ChosenPrinter
 import com.orcamobile.core.model.AppUpdate
+import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.EngineInfo
 import com.orcamobile.core.model.PresetChoices
+import com.orcamobile.core.model.ProjectId
 
 /** Everything the start screen renders. Produced only by [HomeViewModel]. */
 data class HomeUiState(
     val engine: EngineUiState = EngineUiState.Loading,
     val printerSetup: PrinterSetupUiState = PrinterSetupUiState(),
+    /** The printer prints go to and what it's doing; null until one is added. */
+    val printer: ChosenPrinter? = null,
+    /** The chosen printer's bed, drawn behind the screen (a stock one until known). */
+    val bed: BedShape? = null,
+    /** The build area goes dark while the phone is in night mode. */
+    val darkBuildArea: Boolean = true,
     val importing: Boolean = false,
     val importError: String? = null,
     /** A newer build of the app on GitHub, and how getting it is going. */
     val update: UpdateUiState = UpdateUiState.None,
     /** A preset change waiting on what to do with the changed settings. */
     val unsaved: UnsavedPrompt? = null,
+    /** The showcase on the plate behind: a model printing (null until the first is made). */
+    val showcase: ShowcaseUi? = null,
 )
+
+/** A showcase round: the project holding its model, which round it is (a new one starts over), its colour (ARGB). */
+data class ShowcaseUi(val project: ProjectId, val round: Int, val colour: Long)
 
 sealed interface UpdateUiState {
     data object None : UpdateUiState
@@ -62,6 +76,12 @@ sealed interface HomeIntent {
 
     /** Looks for a newer build (on start and when the app comes back). */
     data object CheckForUpdate : HomeIntent
+
+    /** Puts the next model on the plate behind, to print. */
+    data object NextShowcase : HomeIntent
+
+    /** Takes the showcase off the plate (Home is away). */
+    data object StopShowcase : HomeIntent
 
     data object DownloadUpdate : HomeIntent
 

@@ -15,7 +15,9 @@ import com.orcamobile.core.data.DataStorePrinterRepository
 import com.orcamobile.core.data.DataStoreUserSettingsRepository
 import com.orcamobile.core.data.FileUserPresetRepository
 import com.orcamobile.core.data.FileWorkspaceRepository
+import com.orcamobile.core.data.HttpModelDownloader
 import com.orcamobile.core.data.SystemFontRepository
+import com.orcamobile.core.domain.discover.ModelDownloader
 import com.orcamobile.core.domain.model.FontRepository
 import com.orcamobile.core.domain.model.ModelImportRepository
 import com.orcamobile.core.domain.model.SampleModelRepository
@@ -46,6 +48,9 @@ internal interface DataModule {
 
     @Binds
     fun modelImport(impl: ContentModelImportRepository): ModelImportRepository
+
+    @Binds
+    fun modelDownloads(impl: HttpModelDownloader): ModelDownloader
 
     @Binds
     fun userSettings(impl: DataStoreUserSettingsRepository): UserSettingsRepository

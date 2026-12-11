@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -19,17 +17,20 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,11 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orcamobile.core.designsystem.component.DropdownField
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.SectionHeader
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.HostField
 import com.orcamobile.core.model.PrintHostType
 
@@ -65,8 +70,9 @@ fun EditPrinterRoute(onDone: () -> Unit, onRemoved: () -> Unit = onDone, viewMod
 fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -> Unit, onBack: () -> Unit) {
     var confirmRemove by remember { mutableStateOf(false) }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            GlassTopBar(
                 title = { Text(stringResource(if (state.editing == null) R.string.devices_add_title else R.string.devices_edit_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.devices_back)) }
@@ -77,11 +83,25 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (state.editing == null) {
+        // Adding: the printers found, or one by its address, side by side instead of one long page.
+        val adding = state.editing == null
+        var byAddress by rememberSaveable { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (adding) {
+                val modes = listOf(R.string.devices_found, R.string.devices_by_address)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    modes.forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = byAddress == (index == 1),
+                            onClick = { byAddress = index == 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
+                            icon = {},
+                        ) { Text(stringResource(label), maxLines = 1) }
+                    }
+                }
+            }
+            FitColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (adding && !byAddress) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionHeader(stringResource(R.string.devices_found), modifier = Modifier.weight(1f))
                     TextButton(onClick = { onIntent(EditPrinterIntent.Scan) }, enabled = !state.scanning) {
@@ -100,11 +120,15 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                         ListRow(
                             title = printer.name,
                             supporting = listOfNotNull(printer.model, printer.host.baseUrl).joinToString(" · "),
-                            onClick = { onIntent(EditPrinterIntent.Use(printer)) },
+                            onClick = {
+                                onIntent(EditPrinterIntent.Use(printer))
+                                // Its details filled in, to check and save.
+                                byAddress = true
+                            },
                         )
                     }
                 }
-                SectionHeader(stringResource(R.string.devices_by_address))
+                return@FitColumn
             }
             OutlinedTextField(
                 value = state.name,
@@ -160,12 +184,15 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                     is ConnectionTest.Failed -> Text(test.message, color = MaterialTheme.colorScheme.error)
                 }
             }
-            PrimaryPillButton(
-                stringResource(R.string.devices_save),
-                onClick = { onIntent(EditPrinterIntent.Save) },
-                enabled = state.canSave,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            }
+            if (!adding || byAddress) {
+                PrimaryPillButton(
+                    stringResource(R.string.devices_save),
+                    onClick = { onIntent(EditPrinterIntent.Save) },
+                    enabled = state.canSave,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
         }
     }
     if (confirmRemove) {

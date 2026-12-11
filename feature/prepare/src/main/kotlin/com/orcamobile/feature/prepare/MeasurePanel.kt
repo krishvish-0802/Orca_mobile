@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.AssemblyStep
 import com.orcamobile.core.model.FeatureKind
 import com.orcamobile.core.model.MeasuredFeature
@@ -40,7 +41,7 @@ import kotlin.math.sqrt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MeasurePanel(measure: MeasureUiState, onIntent: (MeasureIntent) -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.prepare_measure_title), style = MaterialTheme.typography.titleMedium)
             val modes = MeasureMode.entries
@@ -49,7 +50,7 @@ internal fun MeasurePanel(measure: MeasureUiState, onIntent: (MeasureIntent) -> 
                     SegmentedButton(
                         selected = measure.mode == mode,
                         onClick = { onIntent(MeasureIntent.SetMode(mode)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                         icon = {},
                     ) { Text(stringResource(modeLabel(mode)), maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 }

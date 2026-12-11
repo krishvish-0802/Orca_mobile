@@ -1,6 +1,5 @@
 package com.orcamobile.core.viewport
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,48 +10,62 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.orcamobile.core.designsystem.component.ValueWheel
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.Facets
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.engine.EngineLibrary
 import com.orcamobile.core.engine.MeshToolsJson
-import com.orcamobile.core.engine.ObjectToolsJson
 import com.orcamobile.core.engine.NativePreviewRegistry
 import com.orcamobile.core.engine.NativeProjectRegistry
-import com.orcamobile.core.model.EmbossTarget
-import com.orcamobile.core.model.WipeTower
+import com.orcamobile.core.engine.ObjectToolsJson
 import com.orcamobile.core.model.BedShape
 import com.orcamobile.core.model.BrimEar
 import com.orcamobile.core.model.CutCheck
 import com.orcamobile.core.model.CutPlanePoint
 import com.orcamobile.core.model.CutRequest
+import com.orcamobile.core.model.EmbossTarget
 import com.orcamobile.core.model.FeaturePick
 import com.orcamobile.core.model.InstanceRef
+import com.orcamobile.core.model.InstanceTransform
 import com.orcamobile.core.model.MeasureOutcome
 import com.orcamobile.core.model.MeasureRequest
 import com.orcamobile.core.model.PaintBrush
@@ -62,16 +75,18 @@ import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.SimplifyCounts
 import com.orcamobile.core.model.SimplifyTarget
 import com.orcamobile.core.model.ToolpathColoring
+import com.orcamobile.core.model.WipeTower
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.exp
 
 /**
  * The 3D plate: the printer's bed and the loaded project, or the sliced
@@ -133,6 +148,38 @@ fun PlateViewport(
      * for all three. Drag a handle up or down.
      */
     handleMode: HandleMode = HandleMode.MOVE,
+    /** The selection's transform (or its picked part's): the values the rotate and scale wheels start from. */
+    handleTransform: InstanceTransform? = null,
+    /** How much of the plate's foot something covers (an opened dock): the wheels sit above it. */
+    footInset: Dp = 0.dp,
+    /** How much of the plate's right side something covers (a dock standing there): the wheels keep left of it. */
+    endInset: Dp = 0.dp,
+    /** How much of the plate's left side something covers (menus standing there): the wheels keep right of it. */
+    startInset: Dp = 0.dp,
+    /**
+     * The part of the view no menu covers, px in this view (null: all of it): the
+     * plate centres in it and is framed to it. A new one frames it again.
+     */
+    focus: Rect? = null,
+    /**
+     * Where the turning and sizing wheels go (null: along the plate's foot): the
+     * host shows [WheelSlot.content] among its menus, off the plate.
+     */
+    wheelSlot: WheelSlot? = null,
+    /**
+     * Where the plate stops being clear, px from this view's top: the top of
+     * the menus at its foot, read as they move (null or NaN: [footInset] above
+     * the bottom). The height wheel at the plate's right keeps above it.
+     */
+    clearBottom: (() -> Float)? = null,
+    /** A showcase round (null: none): the parts print up and the camera turns; a new round starts over. */
+    showcase: Int? = null,
+    /** The build area by night: a dark backdrop and floor round the plate. */
+    darkScene: Boolean = false,
+    /** After every gesture on the plate (an orbit, a pan, a zoom, a drag): the view may have changed. */
+    onViewSettled: () -> Unit = {},
+    /** The text being placed: its letters' height (or picture's width), mm, read beside the size wheel's percent. */
+    textSizeMm: Double? = null,
     /**
      * Painting the selected object with this brush: one finger paints, two turn
      * and zoom the camera, and nothing moves. [onPainted] follows each stroke
@@ -167,6 +214,14 @@ fun PlateViewport(
     onPainted: () -> Unit = {},
     /** Painting a new painted modifier: the first stroke made it, volume [Int] of the object. */
     onPaintedModifier: (Int) -> Unit = {},
+    /**
+     * Grows when a still of the plate is wanted (for a blurred backdrop, as a GL
+     * surface can't be blurred): it arrives in [onSnapshot], [snapshotScale]
+     * times the plate's size.
+     */
+    snapshotRequest: Int = 0,
+    snapshotScale: Float = 0.5f,
+    onSnapshot: (ImageBitmap) -> Unit = {},
     /**
      * Cutting with this plane, connectors and options: the plate shows the
      * plane, the cut face and the connectors, the object above the plane in
@@ -232,6 +287,11 @@ fun PlateViewport(
         bed?.outline?.flatMap { (x, y) -> listOf(x.toFloat(), y.toFloat()) }?.toFloatArray()
     }
     val surface = remember { PlateSurfaceView(context) }
+    val currentOnSnapshot by rememberUpdatedState(onSnapshot)
+    val currentOnViewSettled by rememberUpdatedState(onViewSettled)
+    LaunchedEffect(snapshotRequest) {
+        if (snapshotRequest > 0) surface.snapshot(snapshotScale) { currentOnSnapshot(it.asImageBitmap()) }
+    }
     val editable = project != null && preview == null && !locked
     val currentEditable by rememberUpdatedState(editable)
     val currentSelection by rememberUpdatedState(selection)
@@ -341,6 +401,9 @@ fun PlateViewport(
             factory = { surface },
             update = { view ->
                 view.setBed(outline, bed?.maxHeight?.toFloat() ?: 0f)
+                view.setDark(darkScene)
+                view.setFocus(focus?.left ?: 0f, focus?.top ?: 0f, focus?.right ?: 0f, focus?.bottom ?: 0f)
+                view.setShowcase(showcase)
                 view.setFilamentColours(filamentArray)
                 view.setWipeTower(towerArray)
                 view.setProject(project?.let(entryPoint.projectRegistry()::handleOf) ?: 0L, projectRevision, frameKey)
@@ -382,15 +445,12 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { position ->
                                 val text = currentText
                                 text != null && surface.embossHits(text, position.x, position.y)
                             },
                             onDrag = { _, to -> currentText?.let { surface.embossDrag(it, to.x, to.y) } ?: false },
-                            onTwist = { degrees ->
-                                // Screen angles grow clockwise; seen from the surface that is a negative turn.
-                                currentText?.let { surface.embossRotate(it, -degrees * (PI.toFloat() / 180f)) } ?: false
-                            },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -418,9 +478,9 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { false },
                             onDrag = { _, _ -> false },
-                            onTwist = { false },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -428,14 +488,12 @@ fun PlateViewport(
                         )
                     },
             )
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                DragHandle("Cut", "↕", AXIS_COLORS[2], onEdited = {}) { from, to, _ ->
-                    val center = cutCenter
-                    val dz = center?.let { surface.verticalDrag(it, from.x, from.y, to.x, to.y) }
-                    if (dz != null && dz != 0f) currentOnCutHeightDrag(dz.toDouble())
-                    false
-                }
-            }
+            // The cut's height: a drum standing at the plate's right.
+            HeightWheel(
+                onChange = { dz -> currentOnCutHeightDrag(dz.toDouble()) },
+                onSettled = {},
+                modifier = Modifier.sideWheel(focus?.top ?: 0f, clearBottom, footInset, end = 8.dp + endInset),
+            )
         } else if (painting && placingTexture) {
             Box(
                 Modifier
@@ -521,6 +579,7 @@ fun PlateViewport(
                     }
                     .pointerInput(surface) {
                         plateGestures(
+                            onSettled = { currentOnViewSettled() },
                             grabsSelection = { position ->
                                 val selected = currentSelection
                                 val volume = currentVolume
@@ -547,15 +606,6 @@ fun PlateViewport(
                                     surface.moveSelection(from.x, from.y, to.x, to.y)
                                 }
                             },
-                            onTwist = { degrees ->
-                                // Screen angles grow clockwise; seen from above that is a negative turn about Z.
-                                val radians = -degrees * (PI.toFloat() / 180f)
-                                when {
-                                    !currentEditable || currentSelection == null -> false
-                                    currentVolume != null -> surface.rotateVolume(radians)
-                                    else -> surface.rotateSelection(radians)
-                                }
-                            },
                             onOrbit = { delta -> surface.orbit(delta.x, delta.y) },
                             onPan = { delta -> surface.pan(delta.x, delta.y) },
                             onZoom = { factor, focus -> surface.zoom(factor, focus.x, focus.y) },
@@ -576,46 +626,109 @@ fun PlateViewport(
                     },
             )
         }
-        if (editingText != null && surfaceTaps && preview == null) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                DragHandle("Size", "⇕", MaterialTheme.colorScheme.primary, onEdited = {}) { _, _, upDp ->
-                    onTextResize(exp(upDp * SCALE_PER_DP).toDouble())
-                    true
+        // The wheel for the text or the selected object: in the host's slot, or along the plate's foot.
+        var sizing by rememberSaveable { mutableStateOf(false) }
+        val textWheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+            // One wheel for the text, turning it or sizing it: the switch above says which.
+            Column(wheelModifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextWheelSwitch(sizing = sizing, onSizing = { sizing = it })
+                GlassSurface(shape = Facets.ExtraLarge, blur = false, modifier = Modifier.fillMaxWidth()) {
+                    // A fresh wheel for each: turned by degrees from where it was, sized by percent of it.
+                    key(sizing) {
+                        if (sizing) {
+                            // Shown live by stretching the text; the new size is handed on (and the
+                            // text made anew at it) once the wheel stops.
+                            val startMm = remember { textSizeMm }
+                            var shown by remember { mutableDoubleStateOf(100.0) }
+                            var committed by remember { mutableDoubleStateOf(100.0) }
+                            ValueWheel(
+                                base = 100.0,
+                                onChange = { from, to ->
+                                    shown = to
+                                    if (from > 0) currentText?.let { surface.embossStretch(it, (to / from).toFloat()) }
+                                },
+                                onSettled = {
+                                    if (shown != committed && committed > 0) {
+                                        onTextResize(shown / committed)
+                                        committed = shown
+                                    }
+                                },
+                                format = { "${it.roundToInt()} %" },
+                                detail = { percent -> startMm?.let { millimetres(it * percent / 100) } },
+                                labelEvery = 25,
+                                range = 5.0..2000.0,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        } else {
+                            ValueWheel(
+                                base = 0.0,
+                                onChange = { from, to ->
+                                    currentText?.let { surface.embossRotate(it, ((to - from) * PI / 180).toFloat()) }
+                                },
+                                onSettled = { currentOnTextMoved() },
+                                format = { "${it.roundToInt()}°" },
+                                labelEvery = 15,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
-        // The handles work on one object; a multi-selection moves and turns by touch.
-        if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null && !surfaceTaps) {
-            val onEdited = { currentOnPlateEdited() }
-            Row(
-                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                when (handleMode) {
-                    HandleMode.MOVE -> if (highlightedVolume != null) {
-                        DragHandle("Z", "↕", AXIS_COLORS[2], onEdited) { from, to, _ ->
-                            surface.liftVolume(from.x, from.y, to.x, to.y)
-                        }
-                    }
-                    HandleMode.ROTATE -> for (axis in 0..2) {
-                        DragHandle(AXIS_NAMES[axis], "↻", AXIS_COLORS[axis], onEdited) { _, _, upDp ->
-                            surface.rotateAbout(axis, upDp * ROTATE_RADIANS_PER_DP)
-                        }
-                    }
-                    HandleMode.SCALE -> for (axis in -1..2) {
-                        val name = if (axis < 0) "All" else AXIS_NAMES[axis]
-                        val color = if (axis < 0) MaterialTheme.colorScheme.primary else AXIS_COLORS[axis]
-                        DragHandle(name, "⇕", color, onEdited) { _, _, upDp ->
-                            surface.scaleAlong(axis, exp(upDp * SCALE_PER_DP))
-                        }
-                    }
-                }
-            }
+        val objectWheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+            // Turning and sizing: a thumbwheel.
+            TransformWheel(
+                mode = handleMode,
+                transform = handleTransform,
+                surface = surface,
+                onEdited = { currentOnPlateEdited() },
+                axisColours = AXIS_COLORS,
+                modifier = wheelModifier,
+            )
+        }
+        val wheel = when {
+            editingText != null && surfaceTaps && preview == null -> textWheel
+            // The handles work on one object; a multi-selection moves and turns by touch.
+            editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null &&
+                !surfaceTaps && (handleMode == HandleMode.ROTATE || handleMode == HandleMode.SCALE) -> objectWheel
+            else -> null
+        }
+        if (wheelSlot != null) {
+            SideEffect { wheelSlot.content = wheel }
+            DisposableEffect(wheelSlot) { onDispose { wheelSlot.content = null } }
+        } else {
+            wheel?.invoke(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 12.dp + startInset, end = 12.dp + endInset, top = 12.dp, bottom = 12.dp + footInset)
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth(),
+            )
+        }
+        // Raising or lowering the picked part (a text, say): a drum standing at the plate's right,
+        // like the wheels for turning and sizing.
+        if (editable && selection != null && group.isEmpty() && !painting && !cutting && measuring == null && editingEars == null &&
+            !surfaceTaps && handleMode == HandleMode.MOVE && highlightedVolume != null
+        ) {
+            HeightWheel(
+                onChange = { dz -> surface.liftVolumeBy(dz) },
+                onSettled = { currentOnPlateEdited() },
+                modifier = Modifier.sideWheel(focus?.top ?: 0f, clearBottom, footInset, end = 8.dp + endInset),
+            )
         }
     }
 }
 
-private val AXIS_NAMES = listOf("X", "Y", "Z")
+/**
+ * Where a [PlateViewport] puts the wheel for turning and sizing, for its host to
+ * show among its menus (null: no wheel now). The wheel takes the modifier given.
+ */
+@Stable
+class WheelSlot {
+    var content: (@Composable (Modifier) -> Unit)? by mutableStateOf(null)
+        internal set
+}
+
 
 /** How far from an object's outline a tap still places a brim ear on it, mm. */
 private const val EAR_SNAP_MM = 8f
@@ -632,66 +745,60 @@ data class BrimEarTap(val bedX: Double, val bedY: Double, val x: Double?, val y:
 /** The desktop's axis colours: X red, Y green, Z blue. */
 private val AXIS_COLORS = listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5))
 
-/** A full turn for a drag of about 600 dp. */
-private val ROTATE_RADIANS_PER_DP = (2 * PI / 600).toFloat()
-
 /** Doubling for a drag of about 140 dp up, halving for 140 dp down. */
-private const val SCALE_PER_DP = 0.005f
 
 /**
- * A strip to drag up or down. [onDrag] gets the previous and current points
- * in the plate's coordinates (as the camera's rays are) and how far up the
- * finger went, in dp; it returns whether it changed the plate.
+ * A thumbwheel standing upright for a height, as the turning and sizing wheels
+ * lie flat: pushed up it raises, pulled down it lowers, in tenths of a mm (a
+ * firmer click each whole mm), the change so far written above it. [onChange]
+ * gets each step's change in mm.
  */
 @Composable
-private fun DragHandle(
-    name: String,
-    symbol: String,
-    color: Color,
-    onEdited: () -> Unit,
-    onDrag: (from: Offset, to: Offset, upDp: Float) -> Boolean,
-) {
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnEdited by rememberUpdatedState(onEdited)
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val density = LocalDensity.current.density
-    Surface(
-        modifier = Modifier
-            .size(width = 44.dp, height = 160.dp)
-            .onGloballyPositioned { origin = it.positionInParent() }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    var edited = false
-                    var last = down.position
-                    do {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.position != last) {
-                            val upDp = (last.y - change.position.y) / density
-                            edited = currentOnDrag(origin + last, origin + change.position, upDp) || edited
-                            last = change.position
-                        }
-                        change.consume()
-                    } while (change.pressed)
-                    if (edited) currentOnEdited()
-                }
-            },
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-        border = BorderStroke(2.dp, color),
-        tonalElevation = 2.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                "▲\n$symbol\n$name\n▼",
-                style = MaterialTheme.typography.labelMedium,
-                color = color,
-                textAlign = TextAlign.Center,
-            )
+private fun HeightWheel(onChange: (Float) -> Unit, onSettled: () -> Unit, modifier: Modifier) {
+    GlassSurface(shape = Facets.Large, blur = false, modifier = modifier) {
+        ValueWheel(
+            base = 0.0,
+            onChange = { from, to -> onChange((to - from).toFloat()) },
+            onSettled = onSettled,
+            format = { String.format(Locale.ROOT, "%+.1f mm", it) },
+            accent = AXIS_COLORS[2],
+            step = 0.1,
+            majorEvery = 10,
+            vertical = true,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/**
+ * Stands a side wheel at the plate's right, [end] in: below the top row of
+ * buttons ([top]: where the plate's clear part starts, px) and above the
+ * menus at its foot ([clearBottom], else [foot] above the bottom), centred in
+ * that span, no taller than [SIDE_WHEEL_HEIGHT]. Read as it's laid out, so it
+ * rises with the menus as they open and comes back down as they close; with
+ * too little room it isn't shown.
+ */
+private fun Modifier.sideWheel(top: Float, clearBottom: (() -> Float)?, foot: Dp, end: Dp): Modifier = layout { measurable, constraints ->
+    val above = top + SIDE_WHEEL_TOP_GAP.toPx()
+    val bottomEdge = clearBottom?.invoke()?.takeIf { !it.isNaN() } ?: (constraints.maxHeight - foot.toPx())
+    val below = bottomEdge - SIDE_WHEEL_GAP.toPx()
+    val span = below - above
+    val height = minOf(span, SIDE_WHEEL_HEIGHT.toPx()).roundToInt()
+    val width = SIDE_WHEEL_WIDTH.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(width, height.coerceAtLeast(0)))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        if (height >= SIDE_WHEEL_MIN_HEIGHT.toPx()) {
+            placeable.place(constraints.maxWidth - width - end.roundToPx(), (above + (span - height) / 2f).roundToInt())
         }
     }
 }
+
+/** A side wheel's size, its least height to be shown, and its gaps to the top buttons and the menus. */
+private val SIDE_WHEEL_WIDTH = 76.dp
+private val SIDE_WHEEL_HEIGHT = 280.dp
+private val SIDE_WHEEL_MIN_HEIGHT = 140.dp
+private val SIDE_WHEEL_TOP_GAP = 72.dp
+private val SIDE_WHEEL_GAP = 12.dp
 
 /**
  * Painting: one finger paints from where it lands ([onPaint] gets each point and
@@ -791,19 +898,21 @@ private suspend fun PointerInputScope.textureGestures(
 
 /**
  * One finger orbits, or drags the selection when it starts on it ([grabsSelection]);
- * two or more pan, pinch-zoom and twist. [onDrag] and [onTwist] return whether
- * they changed the plate; [onEdited] follows a gesture that did.
+ * two or more pan and pinch-zoom, nothing else: a twist of the fingers while
+ * pinching turns nothing (turning is the rotate wheel's). [onDrag] returns
+ * whether it changed the plate; [onEdited] follows a gesture that did.
  */
 private suspend fun PointerInputScope.plateGestures(
     grabsSelection: (Offset) -> Boolean,
     onDrag: (from: Offset, to: Offset) -> Boolean,
-    onTwist: (degrees: Float) -> Boolean,
     onOrbit: (Offset) -> Unit,
     onPan: (Offset) -> Unit,
     onZoom: (Float, Offset) -> Unit,
     onEdited: () -> Unit,
     /** A quick tap of two or more fingers that hardly moved: how many. */
     onFingerTap: (Int) -> Unit = {},
+    /** After every gesture, once the fingers are off: the view (or the plate) may have changed. */
+    onSettled: () -> Unit = {},
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -835,10 +944,8 @@ private suspend fun PointerInputScope.plateGestures(
                 pressed.size >= 2 -> {
                     val pan = event.calculatePan()
                     val zoom = event.calculateZoom()
-                    val rotation = event.calculateRotation()
                     if (pan != Offset.Zero) onPan(pan)
                     if (zoom != 1f) onZoom(zoom, event.calculateCentroid(useCurrent = true))
-                    if (rotation != 0f) edited = onTwist(rotation) || edited
                     event.changes.forEach { it.consume() }
                 }
             }
@@ -846,6 +953,7 @@ private suspend fun PointerInputScope.plateGestures(
         if (edited) onEdited()
         val quick = lastUptime - down.uptimeMillis < FINGER_TAP_MILLIS
         if (!edited && fingers >= 2 && quick && travel < FINGER_TAP_TRAVEL_DP * density * fingers) onFingerTap(fingers)
+        onSettled()
     }
 }
 
@@ -874,3 +982,34 @@ private fun WipeTower.holds(p: Offset): Boolean {
 
 /** How far around the tower a finger still grabs it, mm. */
 private const val TOWER_REACH_MM = 3.0
+
+/** Which the text's wheel does: turn (↻) or size (⇕), side by side on a glass pill. */
+@Composable
+private fun TextWheelSwitch(sizing: Boolean, onSizing: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    GlassSurface(shape = OctagonShape, blur = false, modifier = modifier) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((size, symbol, label) in listOf(Triple(false, "↻", "Turn"), Triple(true, "⇕", "Size"))) {
+                val chosen = sizing == size
+                GlassSurface(
+                    shape = OctagonShape,
+                    blur = false,
+                    tint = if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
+                    onClick = { onSizing(size) },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val colour = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(symbol, color = colour, style = MaterialTheme.typography.titleMedium)
+                        Text(label, color = colour, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A length in mm, to a tenth. */
+internal fun millimetres(mm: Double): String = String.format(java.util.Locale.ROOT, "%.1f mm", mm)
