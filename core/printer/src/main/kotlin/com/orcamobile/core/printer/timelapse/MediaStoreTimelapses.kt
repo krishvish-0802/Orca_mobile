@@ -76,7 +76,8 @@ internal class MediaStoreTimelapses @Inject constructor(
     }
 
     companion object {
-        private val MOVIES: Uri = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        // Looked up when first saving: Android's, not there in plain unit tests.
+        private val MOVIES: Uri by lazy { MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
         private const val FOLDER = "OM Slicer"
         private const val MP4 = "video/mp4"
         private const val BUFFER_BYTES = 64 * 1024
