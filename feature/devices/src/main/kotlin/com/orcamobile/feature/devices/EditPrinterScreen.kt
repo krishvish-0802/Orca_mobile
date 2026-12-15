@@ -150,6 +150,7 @@ fun EditPrinterScreen(state: EditPrinterUiState, onIntent: (EditPrinterIntent) -
                     onValueChange = { onIntent(EditPrinterIntent.SetAddress(it)) },
                     label = { Text(stringResource(R.string.devices_address)) },
                     placeholder = { Text("192.168.1.50") },
+                    supportingText = { Text(stringResource(R.string.devices_address_hint)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),

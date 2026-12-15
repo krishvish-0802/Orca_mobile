@@ -49,10 +49,11 @@ fun PrintersRoute(
     onBack: (() -> Unit)?,
     onOpenPrinter: (String) -> Unit,
     onAddPrinter: () -> Unit,
+    onOpenRemoteAccess: () -> Unit,
     viewModel: PrintersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    PrintersScreen(state, viewModel::onIntent, onBack, onOpenPrinter, onAddPrinter)
+    PrintersScreen(state, viewModel::onIntent, onBack, onOpenPrinter, onAddPrinter, onOpenRemoteAccess)
 }
 
 /** The Device tab: every printer, what it's doing, and the one prints go to. */
@@ -64,6 +65,7 @@ fun PrintersScreen(
     onBack: (() -> Unit)?,
     onOpenPrinter: (String) -> Unit,
     onAddPrinter: () -> Unit,
+    onOpenRemoteAccess: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = Color.Transparent,
@@ -106,8 +108,16 @@ fun PrintersScreen(
                 itemsIndexed(state.printers, key = { _, card -> card.printer.id }) { index, card ->
                     // Each rises in after the one before; added, removed or reordered, they glide.
                     Box(Modifier.animateItem().rise(index)) {
-                        PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
+                        PrinterCardView(
+                            card,
+                            onOpen = { onOpenPrinter(card.printer.id) },
+                            onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) },
+                            onOpenRemoteAccess = onOpenRemoteAccess,
+                        )
                     }
+                }
+                item(key = "remote") {
+                    Box(Modifier.animateItem().rise(state.printers.size)) { RemoteAccessCard(onOpenRemoteAccess) }
                 }
             }
         }
@@ -115,12 +125,15 @@ fun PrintersScreen(
 }
 
 @Composable
-private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () -> Unit) {
+private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () -> Unit, onOpenRemoteAccess: () -> Unit) {
     GlassSurface(onClick = onOpen, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(card.printer.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(card.printer.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        ReachTag(card.reach)
+                    }
                     Text(
                         "${card.printer.host.type.displayName} · ${card.printer.host.baseUrl}",
                         style = MaterialTheme.typography.bodySmall,
@@ -132,6 +145,10 @@ private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () 
                 RadioButton(selected = card.selected, onClick = onSelect)
             }
             val printerState = card.state
+            if (awayFromIt(printerState, card.reach)) {
+                AwayNotice(onSetUp = onOpenRemoteAccess)
+                return@Column
+            }
             if (printerState == null) {
                 Text(stringResource(R.string.devices_upload_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -152,6 +169,17 @@ private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** The way to the remote access guide, below the printers. */
+@Composable
+private fun RemoteAccessCard(onOpen: () -> Unit) {
+    GlassSurface(onClick = onOpen, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.devices_remote_entry_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.devices_remote_entry_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

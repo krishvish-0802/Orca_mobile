@@ -8,12 +8,6 @@ import com.orcamobile.core.printer.http.PrintHostHttpException
 import com.orcamobile.core.printer.http.isOnLan
 import com.orcamobile.core.printer.http.withNetworkRetries
 import kotlinx.coroutines.runBlocking
-import okhttp3.ConnectionPool
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.SocketPolicy
-import org.junit.Test
 import java.io.IOException
 import java.net.ConnectException
 import java.net.InetAddress
@@ -24,6 +18,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.Test
 
 class NetworkTest {
 
@@ -40,7 +40,7 @@ class NetworkTest {
     @Test
     fun `LAN sockets are bound to the local network, others are not`() {
         val bound = mutableListOf<Socket>()
-        val factory = LanSocketFactory(localNetwork = { "wifi" }) { _: String, socket -> bound += socket }
+        val factory = LanSocketFactory(localNetworkFor = { "wifi" }) { _: String, socket -> bound += socket }
 
         val lan = factory.createSocket()
         runCatching { lan.connect(InetSocketAddress("192.168.255.254", 9), 1) }
@@ -56,7 +56,7 @@ class NetworkTest {
     @Test
     fun `without a local network LAN sockets use the default route`() {
         var binds = 0
-        val factory = LanSocketFactory<String>(localNetwork = { null }) { _, _ -> binds++ }
+        val factory = LanSocketFactory<String>(localNetworkFor = { null }) { _, _ -> binds++ }
         runCatching { factory.createSocket().connect(InetSocketAddress("192.168.255.254", 9), 1) }
         assertEquals(0, binds)
     }

@@ -9,6 +9,7 @@ import com.orcamobile.core.printer.http.await
 import com.orcamobile.core.printer.http.bodyOrThrow
 import com.orcamobile.core.printer.http.normalizeBaseUrl
 import com.orcamobile.core.printer.http.withNetworkRetries
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
@@ -46,6 +47,8 @@ internal class ElegooLinkClient(
     private val sdcpSettleMillis: Long = 1_000L,
     /** How long a part's answer may take. */
     private val partAnswerMillis: Long = PART_ANSWER_MILLIS,
+    /** The pause before a dropped part is sent again, longer each time; tests shorten it. */
+    private val retryPauseMillis: Long = 2_000L,
 ) : PrintHostClient {
     private val baseUrl: HttpUrl = normalizeBaseUrl(config.baseUrl)
 
@@ -84,7 +87,7 @@ internal class ElegooLinkClient(
                 input.readFully(part)
                 val last = offset + length >= total
                 try {
-                    uploadPart(part, md5, uuid, remoteName, offset, total)
+                    uploadPartRetrying(part, md5, uuid, remoteName, offset, total)
                 } catch (e: UploadRefused) {
                     throw e
                 } catch (e: IOException) {
@@ -97,6 +100,27 @@ internal class ElegooLinkClient(
         }
         if (startPrint) {
             SdcpSession(http, baseUrl.host, sdcpPort).use { it.startPrint(remoteName, options, sdcpSettleMillis) }
+        }
+    }
+
+    /**
+     * A part, sent again at the same offset when the link drops it: away from home, over
+     * mobile data and a VPN, one dropped part shouldn't lose the whole upload. Not the last
+     * part (the printer checks the whole file then; [arrived] tells), nor a refusal.
+     */
+    private suspend fun uploadPartRetrying(part: ByteArray, md5: String, uuid: String, name: String, offset: Long, total: Long) {
+        val last = offset + part.size >= total
+        var attempt = 1
+        while (true) {
+            try {
+                return uploadPart(part, md5, uuid, name, offset, total)
+            } catch (e: UploadRefused) {
+                throw e
+            } catch (e: IOException) {
+                if (last || attempt >= PART_TRIES) throw e
+                delay(retryPauseMillis * attempt)
+                attempt++
+            }
         }
     }
 
@@ -187,6 +211,9 @@ internal class ElegooLinkClient(
 
         /** As desktop OrcaSlicer's MAX_UPLOAD_PACKAGE_LENGTH. */
         const val PART_BYTES = 1024 * 1024
+
+        /** Sends of a part the link dropped, before the upload gives up. */
+        const val PART_TRIES = 3
 
         /** A part's answer, the last's included (the printer checks the whole file then). */
         const val PART_ANSWER_MILLIS = 10 * 60_000L

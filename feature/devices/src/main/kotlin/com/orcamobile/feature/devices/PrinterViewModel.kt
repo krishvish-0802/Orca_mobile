@@ -7,15 +7,18 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.printer.CameraFrames
+import com.orcamobile.core.domain.printer.NetworkReach
 import com.orcamobile.core.domain.printer.PrintWatcher
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
+import com.orcamobile.core.domain.printer.printerHostName
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
 import com.orcamobile.core.model.HeaterKind
 import com.orcamobile.core.model.PrintRecord
 import com.orcamobile.core.model.PrinterFile
+import com.orcamobile.core.model.PrinterReach
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.SavedPrinter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -89,6 +92,8 @@ data class PrinterUiState(
     val console: List<String>? = null,
     /** Whether the app says when this printer's print ends. */
     val watching: Boolean = false,
+    /** How the phone reaches it now: at home, remotely through a VPN, or not from here. */
+    val reach: PrinterReach = PrinterReach.UNKNOWN,
 )
 
 sealed interface PrinterIntent {
@@ -120,6 +125,7 @@ class PrinterViewModel @Inject constructor(
     private val sessions: PrinterSessions,
     private val cameraFrames: CameraFrames,
     private val watcher: PrintWatcher,
+    private val networkReach: NetworkReach,
 ) : ViewModel() {
     private val printerId: String = checkNotNull(savedStateHandle.get<String>(DEVICES_PRINTER_ARG)) { "No printer to show" }
     private val _state = MutableStateFlow(PrinterUiState())
@@ -127,6 +133,8 @@ class PrinterViewModel @Inject constructor(
 
     private var connection: PrinterConnection? = null
     private var statusJob: Job? = null
+    private var reachJob: Job? = null
+    private var reachHost: String? = null
     private var cameraJob: Job? = null
     private var consoleJob: Job? = null
 
@@ -143,6 +151,7 @@ class PrinterViewModel @Inject constructor(
     private fun follow(printer: SavedPrinter) {
         val next = sessions.connection(printer)
         _state.update { it.copy(printer = printer, abilities = abilitiesOf(next)) }
+        followReach(printerHostName(printer.host.baseUrl))
         if (next === connection) return
         connection = next
         statusJob?.cancel()
@@ -151,6 +160,15 @@ class PrinterViewModel @Inject constructor(
         // Abilities can follow the state (a chamber heater, once seen).
         statusJob = next?.let { live -> viewModelScope.launch { live.state.collect { status -> _state.update { it.copy(status = status, abilities = abilitiesOf(live)) } } } }
         if (next == null) _state.update { it.copy(status = null) }
+    }
+
+    /** How [host] is reached, as networks come and go (again when the address changed). */
+    private fun followReach(host: String?) {
+        if (host == reachHost && reachJob != null) return
+        reachHost = host
+        reachJob?.cancel()
+        reachJob = host?.let { viewModelScope.launch { networkReach.reach(it).collect { reach -> _state.update { state -> state.copy(reach = reach) } } } }
+        if (host == null) _state.update { it.copy(reach = PrinterReach.UNKNOWN) }
     }
 
     fun onIntent(intent: PrinterIntent) {

@@ -8,6 +8,7 @@ import com.orcamobile.core.domain.printer.GcodeConsole
 import com.orcamobile.core.domain.printer.JobControl
 import com.orcamobile.core.domain.printer.LightControl
 import com.orcamobile.core.domain.printer.MotionControl
+import com.orcamobile.core.domain.printer.NetworkReach
 import com.orcamobile.core.domain.printer.PrintHistory
 import com.orcamobile.core.domain.printer.PrintHostClient
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
@@ -32,6 +33,7 @@ import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintJob
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.PrinterReach
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
@@ -140,6 +142,16 @@ class DevicesViewModelsTest {
         }
     }
 
+    /** How every printer is reached; tests move it. */
+    private class FakeReach : NetworkReach {
+        val now = MutableStateFlow(PrinterReach.HOME)
+        override fun reach(host: String): Flow<PrinterReach> = now
+        override val localNetwork: Flow<String?> = flowOf("192.168.1.0/24")
+        override val vpnOn: Flow<Boolean> = flowOf(false)
+    }
+
+    private val reach = FakeReach()
+
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -149,7 +161,7 @@ class DevicesViewModelsTest {
     @Test
     fun `the list shows each printer's live status, and the one prints go to`() = runTest {
         val repository = Repository(listOf(centauri, klipper))
-        val vm = PrintersViewModel(repository, PrinterSessions(factory), queue)
+        val vm = PrintersViewModel(repository, PrinterSessions(factory), queue, reach)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
         val cards = vm.state.first { !it.loading }.printers
@@ -157,6 +169,12 @@ class DevicesViewModelsTest {
         assertEquals(MachineState.PRINTING, cards[0].state?.machine)
         assertNull(cards[1].state)
         assertEquals(listOf(true, false), cards.map { it.selected })
+        // Each says how the phone reaches it.
+        assertEquals(PrinterReach.HOME, cards[0].reach)
+
+        // Away from home, through a VPN.
+        reach.now.value = PrinterReach.REMOTE
+        assertEquals(PrinterReach.REMOTE, vm.state.first { it.printers.firstOrNull()?.reach == PrinterReach.REMOTE }.printers[0].reach)
 
         vm.onIntent(PrintersIntent.Select("p2"))
         assertEquals(listOf(false, true), vm.state.first { it.printers.getOrNull(1)?.selected == true }.printers.map { it.selected })
@@ -169,7 +187,7 @@ class DevicesViewModelsTest {
 
     @Test
     fun `a printer's controls reach it, and what it refuses is shown`() = runTest {
-        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher)
+        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach)
         val state = vm.awaitPrinter()
         assertTrue(state.abilities.jobs)
         assertEquals(setOf(HeaterKind.NOZZLE, HeaterKind.BED), state.abilities.heaters)

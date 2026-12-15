@@ -111,6 +111,7 @@ import com.orcamobile.core.model.EngineInfo
 import com.orcamobile.core.model.MachineState
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.PrinterReach
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.viewport.PlateViewport
 import kotlinx.coroutines.delay
@@ -495,7 +496,7 @@ private fun ConnectedPrinterRow(printer: ChosenPrinter?, onOpenPrinters: () -> U
                     when {
                         printer == null -> stringResource(R.string.home_printer_add_description)
                         state == null -> stringResource(R.string.home_printer_upload_only)
-                        else -> printerStatus(state)
+                        else -> printerStatus(state, printer.reach)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (state?.machine == MachineState.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -539,6 +540,13 @@ private val MachineState.printing: Boolean
     get() = this == MachineState.PRINTING || this == MachineState.PAUSING || this == MachineState.PAUSED || this == MachineState.PREPARING
 
 /** What the printer is doing, in a line: its state, and how far a print has got. */
+@Composable
+private fun printerStatus(state: PrinterState, reach: PrinterReach): String {
+    if (reach == PrinterReach.AWAY && state.link != PrinterLink.Online) return stringResource(R.string.home_printer_away)
+    val status = printerStatus(state)
+    return if (reach == PrinterReach.REMOTE) stringResource(R.string.home_printer_remote, status) else status
+}
+
 @Composable
 private fun printerStatus(state: PrinterState): String {
     val base = when (state.link) {

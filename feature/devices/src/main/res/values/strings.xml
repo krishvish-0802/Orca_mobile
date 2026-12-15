@@ -40,6 +40,7 @@
     <string name="devices_name">Name</string>
     <string name="devices_type">Connection</string>
     <string name="devices_address">Address</string>
+    <string name="devices_address_hint">Its address on your home network. Away from home it\'s reached at the same address through Tailscale.</string>
     <string name="devices_api_key">API key (if it asks for one)</string>
     <string name="devices_test">Test</string>
     <string name="devices_save">Save</string>
@@ -121,4 +122,49 @@
     <string name="devices_tab_control">Control</string>
     <string name="devices_tab_files">Files</string>
     <string name="devices_tab_console">Console</string>
+
+    <!-- Remote access -->
+    <string name="devices_remote">Remote</string>
+    <string name="devices_away">You\'re away from this printer\'s network.</string>
+    <string name="devices_away_set_up">Reach it from anywhere</string>
+    <string name="devices_remote_entry_title">Reach your printers from anywhere</string>
+    <string name="devices_remote_entry_body">Watch prints and send files away from home, through a spare phone at home and Tailscale.</string>
+    <string name="remote_title">Remote access</string>
+    <string name="remote_previous">Back</string>
+    <string name="remote_next">Next</string>
+    <string name="remote_done">Done</string>
+    <string name="remote_how_title">How it works</string>
+    <string name="remote_how_body">Your printer only talks to devices on your home Wi-Fi. A spare phone left at home passes the connection on through Tailscale, a free private network, and this phone joins it. OM Slicer then reaches the printer from anywhere, as if you were home: the camera, live status, sending and starting prints.</string>
+    <string name="remote_how_needs">You need: a spare Android phone that stays plugged in on your home Wi-Fi, and a free Tailscale account. Nothing on your network is opened to the internet.</string>
+    <string name="remote_now_title">This phone now</string>
+    <string name="remote_now_home_network">On a Wi-Fi network with the range %1$s.</string>
+    <string name="remote_now_no_wifi">Not on Wi-Fi. Do the setup at home, where this phone can see your home network.</string>
+    <string name="remote_now_vpn_on">A VPN (Tailscale or similar) is on.</string>
+    <string name="remote_now_vpn_off">No VPN is on.</string>
+    <string name="remote_spare_title">On the spare phone at home</string>
+    <string name="remote_spare_install">Install Tailscale from Google Play.</string>
+    <string name="remote_spare_sign_in">Open it and sign in (a Google account works), then turn it on.</string>
+    <string name="remote_spare_route">Tap your avatar, then Settings › Subnet routing › Add route, and enter %1$s.</string>
+    <string name="remote_spare_route_unknown">your home network\'s range (shown here when this phone is on your home Wi-Fi)</string>
+    <string name="remote_copy">Copy %1$s</string>
+    <string name="remote_spare_keep_on">Leave it plugged in and on your home Wi-Fi. Tailscale runs in the background; keep battery saving off for it.</string>
+    <string name="remote_fixed_title">Keep the printer\'s address fixed</string>
+    <string name="remote_fixed_body">Away from home, OM Slicer reaches the printer at the address saved for it. In your router\'s settings, reserve that address for the printer (often called DHCP reservation or a static lease), so it doesn\'t change.</string>
+    <string name="remote_approve_title">Approve the route</string>
+    <string name="remote_approve_open">Open Tailscale\'s admin console and sign in with the same account.</string>
+    <string name="remote_approve_edit">On the Machines page, find the spare phone (it shows a Subnets badge) and open its menu › Edit subnet routes.</string>
+    <string name="remote_approve_save">Tick your home network\'s range and save.</string>
+    <string name="remote_approve_button">Open the admin console</string>
+    <string name="remote_this_title">On this phone</string>
+    <string name="remote_this_install">Install Tailscale here too.</string>
+    <string name="remote_this_sign_in">Sign in with the same account.</string>
+    <string name="remote_this_on">Turn it on whenever you\'re away. It picks up the home route by itself; at home, OM Slicer talks to the printer directly.</string>
+    <string name="remote_get_tailscale">Get Tailscale</string>
+    <string name="remote_open_tailscale">Open Tailscale</string>
+    <string name="remote_printers_title">Your printers</string>
+    <string name="remote_printers_note">Away from home with Tailscale on, each should say “Remote”.</string>
+    <string name="remote_reach_home">at home, directly</string>
+    <string name="remote_reach_remote">Remote, through the VPN</string>
+    <string name="remote_reach_away">out of reach from here</string>
+    <string name="remote_reach_unknown">reach not known</string>
 </resources>

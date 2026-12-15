@@ -66,6 +66,7 @@ import com.orcamobile.feature.devices.DEVICES_PRINTER_ARG
 import com.orcamobile.feature.devices.EditPrinterRoute
 import com.orcamobile.feature.devices.PrinterRoute
 import com.orcamobile.feature.devices.PrintersRoute
+import com.orcamobile.feature.devices.RemoteAccessRoute
 import com.orcamobile.feature.discover.DiscoverRoute
 import com.orcamobile.feature.home.HomeRoute
 import com.orcamobile.feature.home.about.AboutScreen
@@ -93,6 +94,7 @@ private object Routes {
     const val PRINTER = "printers/{$DEVICES_PRINTER_ARG}"
     const val ADD_PRINTER = "printers/add"
     const val EDIT_PRINTER = "printers/edit/{$DEVICES_PRINTER_ARG}"
+    const val REMOTE_ACCESS = "printers/remote"
     const val CALIBRATION = "calibration"
     const val ABOUT = "about"
     const val DISCOVER_ARG = "link"
@@ -196,6 +198,7 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
                 onBack = null,
                 onOpenPrinter = { id -> navController.navigate(Routes.printer(id)) },
                 onAddPrinter = { navController.navigate(Routes.ADD_PRINTER) },
+                onOpenRemoteAccess = { navController.navigate(Routes.REMOTE_ACCESS) },
             )
         }
         page(Routes.ADD_PRINTER) {
@@ -209,7 +212,14 @@ fun OrcaNavHost(link: String? = null, onLinkHandled: () -> Unit = {}) {
             )
         }
         page(Routes.PRINTER, arguments = listOf(navArgument(DEVICES_PRINTER_ARG) { type = NavType.StringType })) {
-            PrinterRoute(onBack = { navController.popBackStack() }, onEdit = { id -> navController.navigate(Routes.editPrinter(id)) })
+            PrinterRoute(
+                onBack = { navController.popBackStack() },
+                onEdit = { id -> navController.navigate(Routes.editPrinter(id)) },
+                onOpenRemoteAccess = { navController.navigate(Routes.REMOTE_ACCESS) },
+            )
+        }
+        page(Routes.REMOTE_ACCESS) {
+            RemoteAccessRoute(onBack = { navController.popBackStack() })
         }
         page(Routes.SETUP) {
             SetupRoute(onFinished = { navController.popBackStack() })

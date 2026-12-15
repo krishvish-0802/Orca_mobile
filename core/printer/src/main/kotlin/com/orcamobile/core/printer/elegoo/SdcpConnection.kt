@@ -54,6 +54,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -304,7 +305,7 @@ internal class SdcpConnection(
         override suspend fun open(): Result<CameraFeed> = request(CMD_VIDEO, refusal = ::videoRefusal) { put("Enable", 1) }.mapCatching { reply ->
             val url = reply["VideoUrl"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
                 ?: throw IOException("The printer didn't say where its camera stream is")
-            CameraFeed.Mjpeg(if (url.startsWith("http")) url else "http://$url")
+            CameraFeed.Mjpeg(streamUrl(url, host))
         }
 
         override suspend fun release() {
@@ -401,6 +402,17 @@ internal class SdcpConnection(
         private const val SPEED_MIN = 50
         private const val SPEED_MAX = 160
         private const val HISTORY_SIZE = 20
+
+        /**
+         * The camera stream at [url] as the printer names it (`192.168.1.5:3031/video`), on the
+         * host the app reaches the printer by: the same at home, and what works through a VPN
+         * or another name for it away from home.
+         */
+        fun streamUrl(url: String, host: String): String {
+            val absolute = if (url.startsWith("http")) url else "http://$url"
+            val parsed = absolute.toHttpUrlOrNull() ?: return absolute
+            return parsed.newBuilder().host(host).build().toString()
+        }
 
         fun videoRefusal(ack: Int) = when (ack) {
             1 -> "Too many people are watching the camera. Close it elsewhere and try again."
