@@ -257,9 +257,8 @@ jobs:
   # Builds from main that passed the emulator test go to one rolling pre-release,
   # so a phone can always install the latest from a fixed link:
   # https://github.com/<owner>/<repo>/releases/download/latest-build/orca-mobile-arm64-v8a.apk
-  # A milestone branch (milestone-N), or the ui-changes branch, publishes to its
-  # own, <branch>-build; its builds update from there until the release is
-  # deleted on merging into main.
+  # Any other branch publishes to its own, <branch>-build; its builds update from
+  # there, and from main's as soon as main's are newer.
   publish:
     name: Publish the latest build
     needs: [engine, emulator-smoke]
