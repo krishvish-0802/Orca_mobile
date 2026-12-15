@@ -58,6 +58,8 @@ data class PrinterAbilities(
     val camera: Boolean = false,
     val files: Boolean = false,
     val history: Boolean = false,
+    /** Its prints' time-lapse videos, to save to the phone. */
+    val timelapses: Boolean = false,
 )
 
 sealed interface CameraUi {
@@ -102,6 +104,9 @@ data class PrinterUiState(
 
 /** A print's time-lapse video on its way to the phone's Movies. */
 sealed interface TimelapseSave {
+    /** The printer getting it ready to download, which takes it a while. */
+    data object Preparing : TimelapseSave
+
     /** Downloading: how far, 0 to 1; null while the size isn't known. */
     data class Saving(val progress: Float?) : TimelapseSave
 
@@ -221,17 +226,23 @@ class PrinterViewModel @Inject constructor(
                 _state.update { it.copy(history = result.fold({ list -> ListUi.Loaded(list) }, { e -> ListUi.Failed(message(e)) })) }
             }
             PrinterIntent.DismissProblem -> _state.update { it.copy(problem = null) }
-            is PrinterIntent.SaveTimelapse -> saveTimelapse(intent.record)
+            is PrinterIntent.SaveTimelapse -> saveTimelapse(live, intent.record)
         }
     }
 
-    private fun saveTimelapse(record: PrintRecord) {
-        val url = record.timelapse?.takeIf { it.state == TimelapseState.READY }?.url ?: return
-        if (_state.value.timelapses[record.id] is TimelapseSave.Saving) return
+    /** The printer readies the video (it can take it half a minute), then it is downloaded into Movies. */
+    private fun saveTimelapse(live: PrinterConnection, record: PrintRecord) {
+        val timelapse = record.timelapse?.takeIf { it.state == TimelapseState.READY } ?: return
+        val videos = live.timelapses ?: return
+        val now = _state.value.timelapses[record.id]
+        if (now is TimelapseSave.Preparing || now is TimelapseSave.Saving) return
         fun set(save: TimelapseSave) = _state.update { it.copy(timelapses = it.timelapses + (record.id to save)) }
-        set(TimelapseSave.Saving(null))
+        set(TimelapseSave.Preparing)
         viewModelScope.launch {
-            val result = timelapseStore.save(url, timelapseTitle(record)) { progress -> set(TimelapseSave.Saving(progress)) }
+            val result = videos.downloadUrl(timelapse).mapCatching { url ->
+                set(TimelapseSave.Saving(null))
+                timelapseStore.save(url, timelapseTitle(record)) { progress -> set(TimelapseSave.Saving(progress)) }.getOrThrow()
+            }
             set(result.fold({ TimelapseSave.Saved(it) }, { TimelapseSave.Failed(message(it)) }))
         }
     }
@@ -336,6 +347,7 @@ class PrinterViewModel @Inject constructor(
             camera = live.camera != null,
             files = live.files != null,
             history = live.history != null,
+            timelapses = live.history != null && live.timelapses != null,
         )
     }
 

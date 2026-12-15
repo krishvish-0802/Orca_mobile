@@ -22,6 +22,7 @@ import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.printer.TemperatureControl
 import com.orcamobile.core.domain.printer.TimelapseStore
+import com.orcamobile.core.domain.printer.TimelapseVideos
 import com.orcamobile.core.domain.printer.WatchedPrint
 import com.orcamobile.core.domain.usecase.TestPrintHostUseCase
 import com.orcamobile.core.model.CameraFeed
@@ -110,6 +111,11 @@ class DevicesViewModelsTest {
         }
         override val files: PrinterFiles? = null
         override val history: PrintHistory? = null
+
+        /** Readies a video at its path on the printer's web server. */
+        override val timelapses = object : TimelapseVideos {
+            override suspend fun downloadUrl(timelapse: Timelapse) = Result.success("http://192.168.1.40${timelapse.url}").also { calls += "export ${timelapse.url}" }
+        }
         override val console: GcodeConsole? = null
         var closed = false
         override fun close() {
@@ -233,12 +239,14 @@ class DevicesViewModelsTest {
     fun `a print's timelapse is saved to the phone, named for the print, and a failure can be tried again`() = runTest {
         val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses)
         vm.awaitPrinter()
-        val ready = Timelapse(TimelapseState.READY, "http://192.168.1.40/video/t1.mp4")
+        val ready = Timelapse(TimelapseState.READY, "/local/aic_tlp/cube-1.mp4")
         val cube = PrintRecord("t1", "cube.gcode", 1_765_000_000, null, MachineState.FINISHED, timelapse = ready)
 
         vm.onIntent(PrinterIntent.SaveTimelapse(cube))
         assertEquals(TimelapseSave.Saved("content://media/external/video/media/1"), vm.state.value.timelapses["t1"])
-        assertEquals("http://192.168.1.40/video/t1.mp4", timelapses.saved.single().first)
+        // The printer readied it, then it was downloaded from there.
+        assertEquals("export /local/aic_tlp/cube-1.mp4", connection.calls.last())
+        assertEquals("http://192.168.1.40/local/aic_tlp/cube-1.mp4", timelapses.saved.single().first)
         assertTrue(timelapses.saved.single().second.startsWith("cube timelapse 20"), timelapses.saved.single().second)
 
         // One still being made, or not recorded, has nothing to save.

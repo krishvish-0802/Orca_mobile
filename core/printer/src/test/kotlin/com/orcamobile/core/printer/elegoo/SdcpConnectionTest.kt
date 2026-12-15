@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
@@ -108,19 +109,41 @@ class SdcpConnectionTest {
     }
 
     @Test
-    fun `recent prints say what became of their timelapses, downloadable on the saved host`() = runBlocking {
+    fun `recent prints come newest first, with where their timelapses are on the printer`() = runBlocking {
         withTimeout(5_000) { connection.state.first { it.link == PrinterLink.Online } }
+        // The printer lists its history newest first.
         answers[SdcpConnection.CMD_HISTORY] = """{"Ack":0,"HistoryData":["t1","t2","t3"]}"""
         answers[SdcpConnection.CMD_HISTORY_DETAILS] = """{"Ack":0,"HistoryDetailList":[
-            {"TaskId":"t1","TaskName":"/local/cube.gcode","BeginTime":300,"TaskStatus":1,"TimeLapseVideoStatus":1,"TimeLapseVideoUrl":"http://192.168.1.40/video/t1.mp4"},
+            {"TaskId":"t1","TaskName":"/local/cube.gcode","BeginTime":300,"TaskStatus":1,"TimeLapseVideoStatus":1,"TimeLapseVideoUrl":"/local/aic_tlp/cube-20261215.mp4"},
             {"TaskId":"t2","TaskName":"/local/vase.gcode","BeginTime":200,"TaskStatus":1,"TimeLapseVideoStatus":3,"TimeLapseVideoUrl":""},
             {"TaskId":"t3","TaskName":"/local/gear.gcode","BeginTime":100,"TaskStatus":3,"TimeLapseVideoStatus":0}
         ]}"""
         val prints = connection.history.recent().getOrThrow()
         assertEquals(listOf("cube.gcode", "vase.gcode", "gear.gcode"), prints.map { it.fileName })
-        assertEquals(Timelapse(TimelapseState.READY, "http://${server.hostName}/video/t1.mp4"), prints[0].timelapse)
+        assertEquals(listOf("t1", "t2", "t3"), sent(SdcpConnection.CMD_HISTORY_DETAILS)["Id"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(Timelapse(TimelapseState.READY, "/local/aic_tlp/cube-20261215.mp4"), prints[0].timelapse)
         assertEquals(Timelapse(TimelapseState.MAKING), prints[1].timelapse)
         assertNull(prints[2].timelapse)
+    }
+
+    @Test
+    fun `a timelapse is made ready by the printer, then downloaded from its web server`() = runBlocking {
+        withTimeout(5_000) { connection.state.first { it.link == PrinterLink.Online } }
+        val video = Timelapse(TimelapseState.READY, "/local/aic_tlp/cube 1-20261215.mp4")
+        answers[SdcpConnection.CMD_EXPORT_TIMELAPSE] = """{"Ack":0,"Data":{"Data":["/local/aic_tlp/cube 1-20261215.mp4"]}}"""
+        val url = connection.timelapses.downloadUrl(video).getOrThrow()
+        assertEquals("http://${server.hostName}/local/aic_tlp/cube%201-20261215.mp4", url)
+        // The printer is asked with the path, in a list.
+        assertEquals("/local/aic_tlp/cube 1-20261215.mp4", sent(SdcpConnection.CMD_EXPORT_TIMELAPSE)["Url"]!!.jsonArray.single().jsonPrimitive.content)
+
+        // An answer without a path: the video's own; one with an address: on the saved host.
+        answers[SdcpConnection.CMD_EXPORT_TIMELAPSE] = """{"Ack":0}"""
+        assertEquals("http://${server.hostName}/local/aic_tlp/cube%201-20261215.mp4", connection.timelapses.downloadUrl(video).getOrThrow())
+        answers[SdcpConnection.CMD_EXPORT_TIMELAPSE] = """{"Ack":0,"Data":["http://192.168.1.40/local/aic_tlp/x.mp4"]}"""
+        assertEquals("http://${server.hostName}/local/aic_tlp/x.mp4", connection.timelapses.downloadUrl(video).getOrThrow())
+
+        answers[SdcpConnection.CMD_EXPORT_TIMELAPSE] = """{"Ack":1}"""
+        assertTrue(connection.timelapses.downloadUrl(video).exceptionOrNull()?.message.orEmpty().contains("couldn't get the video ready"))
     }
 
     @Test

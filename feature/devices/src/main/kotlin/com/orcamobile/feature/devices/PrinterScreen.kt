@@ -206,6 +206,7 @@ fun PrinterScreen(
                 FilesTab(
                     files = state.files.takeIf { abilities.files },
                     history = state.history.takeIf { abilities.history },
+                    showTimelapses = abilities.timelapses,
                     timelapses = state.timelapses,
                     onIntent = onIntent,
                     canPrint = !status.machine.active && status.link == PrinterLink.Online,
@@ -569,6 +570,7 @@ private fun FilamentCard(status: PrinterState) {
 private fun FilesTab(
     files: ListUi<PrinterFile>?,
     history: ListUi<PrintRecord>?,
+    showTimelapses: Boolean,
     timelapses: Map<String, TimelapseSave>,
     onIntent: (PrinterIntent) -> Unit,
     canPrint: Boolean,
@@ -602,13 +604,39 @@ private fun FilesTab(
                 )
             }
         }
+        if (history != null && showTimelapses) {
+            if (files != null) item(key = "timelapses:gap") { Spacer(Modifier.height(16.dp)) }
+            // The prints with a video, from the same history: one load shows both lists.
+            listSection(
+                key = "timelapses",
+                title = { stringResource(R.string.devices_timelapses) },
+                list = history,
+                rows = { prints -> prints.filter { it.timelapse != null && it.timelapse?.state != TimelapseState.DELETED } },
+                rowKey = { index, record -> "timelapse:$index:${record.id}" },
+                empty = { stringResource(R.string.devices_timelapses_none) },
+                show = { stringResource(R.string.devices_timelapses_show) },
+                onLoad = { onIntent(PrinterIntent.LoadHistory) },
+            ) { record ->
+                val save = timelapses[record.id]
+                ListRow(
+                    title = record.fileName,
+                    supporting = listOfNotNull(
+                        record.startedEpochSeconds?.let { format.format(Date(it * 1000)) },
+                        timelapseNote(record.timelapse, save),
+                    ).joinToString(" · "),
+                    trailing = if (record.timelapse?.state == TimelapseState.READY) {
+                        { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) }
+                    } else null,
+                )
+            }
+        }
         if (history != null) {
-            if (files != null) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
+            if (files != null || showTimelapses) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
             listSection(
                 key = "history",
                 title = { stringResource(R.string.devices_history) },
                 list = history,
-                rows = { it },
+                rows = { it.take(RECENT_PRINTS) },
                 rowKey = { index, record -> "print:$index:${record.fileName}" },
                 empty = { stringResource(R.string.devices_history_none) },
                 show = { stringResource(R.string.devices_history_show) },
@@ -620,17 +648,9 @@ private fun FilesTab(
                     MachineState.ERROR -> record.reason ?: failed
                     else -> ""
                 }
-                val save = timelapses[record.id]
                 ListRow(
                     title = record.fileName,
-                    supporting = listOfNotNull(
-                        record.startedEpochSeconds?.let { format.format(Date(it * 1000)) },
-                        outcome.ifBlank { null },
-                        timelapseNote(record.timelapse, save),
-                    ).joinToString(" · "),
-                    trailing = if (record.timelapse?.state == TimelapseState.READY) {
-                        { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) }
-                    } else null,
+                    supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
                 )
             }
         }
@@ -660,6 +680,8 @@ private fun FilesTab(
 private fun timelapseNote(timelapse: Timelapse?, save: TimelapseSave?): String? = when {
     save is TimelapseSave.Failed -> save.message
     save is TimelapseSave.Saved -> stringResource(R.string.devices_timelapse_saved)
+    save is TimelapseSave.Preparing -> stringResource(R.string.devices_timelapse_preparing)
+    save is TimelapseSave.Saving -> stringResource(R.string.devices_timelapse_downloading)
     timelapse == null -> null
     else -> when (timelapse.state) {
         TimelapseState.READY -> stringResource(R.string.devices_timelapse_ready)
@@ -677,6 +699,9 @@ private fun timelapseNote(timelapse: Timelapse?, save: TimelapseSave?): String? 
 private fun TimelapseActions(save: TimelapseSave?, onSave: () -> Unit) {
     val context = LocalContext.current
     when (save) {
+        TimelapseSave.Preparing -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
         is TimelapseSave.Saving -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             val progress = save.progress
             if (progress == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -704,6 +729,9 @@ private fun TimelapseActions(save: TimelapseSave?, onSave: () -> Unit) {
 }
 
 private const val VIDEO_MP4 = "video/mp4"
+
+/** Recent prints shown; the history goes further back, for the time-lapses. */
+private const val RECENT_PRINTS = 20
 
 private fun Context.startVideo(intent: Intent) {
     runCatching { startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
