@@ -141,7 +141,26 @@ data class PrintRecord(
     val endedEpochSeconds: Long?,
     val outcome: MachineState,
     val reason: String? = null,
+    /** Its time-lapse video; null when none was recorded. */
+    val timelapse: Timelapse? = null,
 )
+
+/** A print's time-lapse video, as the printer keeps it. */
+data class Timelapse(val state: TimelapseState, val url: String? = null)
+
+enum class TimelapseState {
+    /** Made, and on the printer to download from [Timelapse.url]. */
+    READY,
+
+    /** Being made from the photos, after the print. */
+    MAKING,
+
+    /** Making it failed. */
+    FAILED,
+
+    /** Deleted from the printer. */
+    DELETED,
+}
 
 /** Where to watch the printer's camera. */
 sealed interface CameraFeed {

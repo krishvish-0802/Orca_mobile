@@ -167,4 +167,14 @@
     <string name="remote_reach_remote">Remote, through the VPN</string>
     <string name="remote_reach_away">out of reach from here</string>
     <string name="remote_reach_unknown">reach not known</string>
+
+    <!-- Time-lapse videos -->
+    <string name="devices_timelapse_ready">Timelapse</string>
+    <string name="devices_timelapse_making">Timelapse being made</string>
+    <string name="devices_timelapse_failed">Timelapse failed on the printer</string>
+    <string name="devices_timelapse_saved">Timelapse saved to Movies › OM Slicer</string>
+    <string name="devices_timelapse_save">Save video</string>
+    <string name="devices_timelapse_retry">Try again</string>
+    <string name="devices_timelapse_play">Play the timelapse</string>
+    <string name="devices_timelapse_share">Share the timelapse</string>
 </resources>

@@ -12,6 +12,7 @@ import com.orcamobile.core.domain.printer.PrintWatcher
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
+import com.orcamobile.core.domain.printer.TimelapseStore
 import com.orcamobile.core.domain.printer.printerHostName
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
@@ -21,6 +22,7 @@ import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterReach
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.TimelapseState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +96,20 @@ data class PrinterUiState(
     val watching: Boolean = false,
     /** How the phone reaches it now: at home, remotely through a VPN, or not from here. */
     val reach: PrinterReach = PrinterReach.UNKNOWN,
+    /** Time-lapse videos being saved to the phone, or saved, by print id. */
+    val timelapses: Map<String, TimelapseSave> = emptyMap(),
 )
+
+/** A print's time-lapse video on its way to the phone's Movies. */
+sealed interface TimelapseSave {
+    /** Downloading: how far, 0 to 1; null while the size isn't known. */
+    data class Saving(val progress: Float?) : TimelapseSave
+
+    /** In the phone's Movies, at [uri], to open or share. */
+    data class Saved(val uri: String) : TimelapseSave
+
+    data class Failed(val message: String) : TimelapseSave
+}
 
 sealed interface PrinterIntent {
     data object Pause : PrinterIntent
@@ -114,6 +129,9 @@ sealed interface PrinterIntent {
     data class PrintFile(val file: PrinterFile) : PrinterIntent
     data class DeleteFile(val file: PrinterFile) : PrinterIntent
     data object LoadHistory : PrinterIntent
+
+    /** Saves a print's time-lapse video to the phone. */
+    data class SaveTimelapse(val record: PrintRecord) : PrinterIntent
     data object DismissProblem : PrinterIntent
 }
 
@@ -126,6 +144,7 @@ class PrinterViewModel @Inject constructor(
     private val cameraFrames: CameraFrames,
     private val watcher: PrintWatcher,
     private val networkReach: NetworkReach,
+    private val timelapseStore: TimelapseStore,
 ) : ViewModel() {
     private val printerId: String = checkNotNull(savedStateHandle.get<String>(DEVICES_PRINTER_ARG)) { "No printer to show" }
     private val _state = MutableStateFlow(PrinterUiState())
@@ -202,6 +221,18 @@ class PrinterViewModel @Inject constructor(
                 _state.update { it.copy(history = result.fold({ list -> ListUi.Loaded(list) }, { e -> ListUi.Failed(message(e)) })) }
             }
             PrinterIntent.DismissProblem -> _state.update { it.copy(problem = null) }
+            is PrinterIntent.SaveTimelapse -> saveTimelapse(intent.record)
+        }
+    }
+
+    private fun saveTimelapse(record: PrintRecord) {
+        val url = record.timelapse?.takeIf { it.state == TimelapseState.READY }?.url ?: return
+        if (_state.value.timelapses[record.id] is TimelapseSave.Saving) return
+        fun set(save: TimelapseSave) = _state.update { it.copy(timelapses = it.timelapses + (record.id to save)) }
+        set(TimelapseSave.Saving(null))
+        viewModelScope.launch {
+            val result = timelapseStore.save(url, timelapseTitle(record)) { progress -> set(TimelapseSave.Saving(progress)) }
+            set(result.fold({ TimelapseSave.Saved(it) }, { TimelapseSave.Failed(message(it)) }))
         }
     }
 
@@ -315,4 +346,13 @@ class PrinterViewModel @Inject constructor(
         /** Lines the console keeps. */
         const val CONSOLE_LINES = 200
     }
+}
+
+/** A saved time-lapse's name: the print's, without its extension, and when it started. */
+internal fun timelapseTitle(record: PrintRecord): String {
+    val name = record.fileName.substringBeforeLast('.').ifBlank { "Print" }
+    val started = record.startedEpochSeconds?.let {
+        java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(java.util.Date(it * 1000))
+    }
+    return listOfNotNull(name, "timelapse", started).joinToString(" ")
 }

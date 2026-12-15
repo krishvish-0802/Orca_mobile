@@ -1,5 +1,9 @@
 package com.orcamobile.feature.devices
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -89,6 +96,8 @@ import com.orcamobile.core.model.PrintRecord
 import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import java.text.DateFormat
 import java.util.Date
 
@@ -197,6 +206,7 @@ fun PrinterScreen(
                 FilesTab(
                     files = state.files.takeIf { abilities.files },
                     history = state.history.takeIf { abilities.history },
+                    timelapses = state.timelapses,
                     onIntent = onIntent,
                     canPrint = !status.machine.active && status.link == PrinterLink.Online,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -559,6 +569,7 @@ private fun FilamentCard(status: PrinterState) {
 private fun FilesTab(
     files: ListUi<PrinterFile>?,
     history: ListUi<PrintRecord>?,
+    timelapses: Map<String, TimelapseSave>,
     onIntent: (PrinterIntent) -> Unit,
     canPrint: Boolean,
     modifier: Modifier = Modifier,
@@ -609,9 +620,17 @@ private fun FilesTab(
                     MachineState.ERROR -> record.reason ?: failed
                     else -> ""
                 }
+                val save = timelapses[record.id]
                 ListRow(
                     title = record.fileName,
-                    supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
+                    supporting = listOfNotNull(
+                        record.startedEpochSeconds?.let { format.format(Date(it * 1000)) },
+                        outcome.ifBlank { null },
+                        timelapseNote(record.timelapse, save),
+                    ).joinToString(" · "),
+                    trailing = if (record.timelapse?.state == TimelapseState.READY) {
+                        { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) }
+                    } else null,
                 )
             }
         }
@@ -634,6 +653,60 @@ private fun FilesTab(
             },
         )
     }
+}
+
+/** What a print's time-lapse is at, for its history row; null when there's nothing to say. */
+@Composable
+private fun timelapseNote(timelapse: Timelapse?, save: TimelapseSave?): String? = when {
+    save is TimelapseSave.Failed -> save.message
+    save is TimelapseSave.Saved -> stringResource(R.string.devices_timelapse_saved)
+    timelapse == null -> null
+    else -> when (timelapse.state) {
+        TimelapseState.READY -> stringResource(R.string.devices_timelapse_ready)
+        TimelapseState.MAKING -> stringResource(R.string.devices_timelapse_making)
+        TimelapseState.FAILED -> stringResource(R.string.devices_timelapse_failed)
+        TimelapseState.DELETED -> null
+    }
+}
+
+/**
+ * A print's time-lapse, to save to the phone's Movies; while saving, how far it is; once
+ * saved, to play or share.
+ */
+@Composable
+private fun TimelapseActions(save: TimelapseSave?, onSave: () -> Unit) {
+    val context = LocalContext.current
+    when (save) {
+        is TimelapseSave.Saving -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            val progress = save.progress
+            if (progress == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+        is TimelapseSave.Saved -> {
+            val video = Uri.parse(save.uri)
+            IconButton(onClick = { context.startVideo(Intent(Intent.ACTION_VIEW).setDataAndType(video, VIDEO_MP4)) }) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.devices_timelapse_play))
+            }
+            IconButton(onClick = {
+                // The app it goes to may read the video: the grant travels with it.
+                val send = Intent(Intent.ACTION_SEND).setType(VIDEO_MP4).putExtra(Intent.EXTRA_STREAM, video)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(null, video)
+                context.startVideo(Intent.createChooser(send, null))
+            }) {
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.devices_timelapse_share))
+            }
+        }
+        else -> TextButton(onClick = onSave) {
+            Text(stringResource(if (save is TimelapseSave.Failed) R.string.devices_timelapse_retry else R.string.devices_timelapse_save))
+        }
+    }
+}
+
+private const val VIDEO_MP4 = "video/mp4"
+
+private fun Context.startVideo(intent: Intent) {
+    runCatching { startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
 }
 
 /**

@@ -4,6 +4,8 @@ import com.orcamobile.core.model.CameraFeed
 import com.orcamobile.core.model.HeaterKind
 import com.orcamobile.core.model.MachineState
 import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -102,6 +105,22 @@ class SdcpConnectionTest {
         assertEquals("board1", received.last()["Data"]!!.jsonObject["MainboardID"]!!.jsonPrimitive.content)
         assertTrue(connection.light.setLight(true).isSuccess)
         assertEquals(1, sent(SdcpConnection.CMD_CONTROL)["LightStatus"]!!.jsonObject["SecondLight"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `recent prints say what became of their timelapses, downloadable on the saved host`() = runBlocking {
+        withTimeout(5_000) { connection.state.first { it.link == PrinterLink.Online } }
+        answers[SdcpConnection.CMD_HISTORY] = """{"Ack":0,"HistoryData":["t1","t2","t3"]}"""
+        answers[SdcpConnection.CMD_HISTORY_DETAILS] = """{"Ack":0,"HistoryDetailList":[
+            {"TaskId":"t1","TaskName":"/local/cube.gcode","BeginTime":300,"TaskStatus":1,"TimeLapseVideoStatus":1,"TimeLapseVideoUrl":"http://192.168.1.40/video/t1.mp4"},
+            {"TaskId":"t2","TaskName":"/local/vase.gcode","BeginTime":200,"TaskStatus":1,"TimeLapseVideoStatus":3,"TimeLapseVideoUrl":""},
+            {"TaskId":"t3","TaskName":"/local/gear.gcode","BeginTime":100,"TaskStatus":3,"TimeLapseVideoStatus":0}
+        ]}"""
+        val prints = connection.history.recent().getOrThrow()
+        assertEquals(listOf("cube.gcode", "vase.gcode", "gear.gcode"), prints.map { it.fileName })
+        assertEquals(Timelapse(TimelapseState.READY, "http://${server.hostName}/video/t1.mp4"), prints[0].timelapse)
+        assertEquals(Timelapse(TimelapseState.MAKING), prints[1].timelapse)
+        assertNull(prints[2].timelapse)
     }
 
     @Test

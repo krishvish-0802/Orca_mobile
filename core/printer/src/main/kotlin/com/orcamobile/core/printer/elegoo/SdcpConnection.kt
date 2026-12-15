@@ -21,6 +21,8 @@ import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -363,6 +365,7 @@ internal class SdcpConnection(
                     endedEpochSeconds = task["EndTime"]?.jsonPrimitive?.longOrNull,
                     outcome = outcome,
                     reason = task["ErrorStatusReason"]?.jsonPrimitive?.intOrNull?.let(SdcpStatus::taskError),
+                    timelapse = timelapse(task, host),
                 )
             }.sortedByDescending { it.startedEpochSeconds ?: 0 }
         }
@@ -402,6 +405,22 @@ internal class SdcpConnection(
         private const val SPEED_MIN = 50
         private const val SPEED_MAX = 160
         private const val HISTORY_SIZE = 20
+
+        /**
+         * A task's time-lapse video from its details, the download on the host the app reaches
+         * the printer by (as the camera's); null when none was recorded.
+         */
+        fun timelapse(task: JsonObject, host: String? = null): Timelapse? {
+            val state = when (task["TimeLapseVideoStatus"]?.jsonPrimitive?.intOrNull) {
+                1 -> TimelapseState.READY
+                2 -> TimelapseState.DELETED
+                3 -> TimelapseState.MAKING
+                4 -> TimelapseState.FAILED
+                else -> return null
+            }
+            val url = task["TimeLapseVideoUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            return Timelapse(state, url?.let { if (host == null) it else streamUrl(it, host) })
+        }
 
         /**
          * The camera stream at [url] as the printer names it (`192.168.1.5:3031/video`), on the

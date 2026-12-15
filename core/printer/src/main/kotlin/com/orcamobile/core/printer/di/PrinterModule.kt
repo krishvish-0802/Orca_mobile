@@ -5,6 +5,7 @@ import android.net.Network
 import com.orcamobile.core.domain.printer.CameraFrames
 import com.orcamobile.core.domain.printer.NetworkReach
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
+import com.orcamobile.core.domain.printer.TimelapseStore
 import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterDiscovery
 import com.orcamobile.core.printer.AstroBoxAdapter
@@ -30,6 +31,7 @@ import com.orcamobile.core.printer.http.AndroidNetworkReach
 import com.orcamobile.core.printer.http.CertificatePins
 import com.orcamobile.core.printer.http.HttpCameraFrames
 import com.orcamobile.core.printer.http.LanSocketFactory
+import com.orcamobile.core.printer.timelapse.MediaStoreTimelapses
 import com.orcamobile.core.printer.http.LocalNetworkTracker
 import com.orcamobile.core.printer.http.PreferenceCertificatePins
 import com.orcamobile.core.printer.moonraker.MoonrakerAdapter
@@ -55,6 +57,9 @@ internal interface PrinterModule {
 
     @Binds
     fun networkReach(impl: AndroidNetworkReach): NetworkReach
+
+    @Binds
+    fun timelapses(impl: MediaStoreTimelapses): TimelapseStore
 
     @Binds
     @IntoSet
