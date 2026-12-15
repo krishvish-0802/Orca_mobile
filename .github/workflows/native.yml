@@ -263,7 +263,7 @@ jobs:
   publish:
     name: Publish the latest build
     needs: [engine, emulator-smoke]
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/milestone-') || github.ref == 'refs/heads/ui-changes') && github.event_name == 'push'
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/milestone-') || github.ref == 'refs/heads/ui-changes' || github.ref == 'refs/heads/remote-access') && github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
