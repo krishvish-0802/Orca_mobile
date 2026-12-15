@@ -1,6 +1,8 @@
 package com.orcamobile.feature.devices
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.printer.CameraFrames
 import com.orcamobile.core.domain.printer.CameraSource
 import com.orcamobile.core.domain.printer.FanControl
@@ -45,6 +47,7 @@ import com.orcamobile.core.model.Timelapse
 import com.orcamobile.core.model.TimelapseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -179,13 +182,21 @@ class DevicesViewModelsTest {
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    /** The view models a test made: their work stops before Main goes, so none leaks into the next test. */
+    private val viewModels = mutableListOf<ViewModel>()
+
+    private fun <T : ViewModel> track(vm: T): T = vm.also { viewModels += it }
+
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        viewModels.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun `the list shows each printer's live status, and the one prints go to`() = runTest {
         val repository = Repository(listOf(centauri, klipper))
-        val vm = PrintersViewModel(repository, PrinterSessions(factory), queue, reach)
+        val vm = track(PrintersViewModel(repository, PrinterSessions(factory), queue, reach))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
         val cards = vm.state.first { !it.loading }.printers
@@ -211,7 +222,7 @@ class DevicesViewModelsTest {
 
     @Test
     fun `a printer's controls reach it, and what it refuses is shown`() = runTest {
-        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses)
+        val vm = track(PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses))
         val state = vm.awaitPrinter()
         assertTrue(state.abilities.jobs)
         assertEquals(setOf(HeaterKind.NOZZLE, HeaterKind.BED), state.abilities.heaters)
@@ -237,7 +248,7 @@ class DevicesViewModelsTest {
 
     @Test
     fun `a print's timelapse is saved to the phone, named for the print, and a failure can be tried again`() = runTest {
-        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses)
+        val vm = track(PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses))
         vm.awaitPrinter()
         val ready = Timelapse(TimelapseState.READY, "/local/aic_tlp/cube-1.mp4")
         val cube = PrintRecord("t1", "cube.gcode", 1_765_000_000, null, MachineState.FINISHED, timelapse = ready)
@@ -284,7 +295,7 @@ class DevicesViewModelsTest {
                 ) = Result.success(Unit)
             }
         }
-        val vm = EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts), hosts)
+        val vm = track(EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts), hosts))
         val found = vm.state.first { !it.scanning }.found
         assertEquals(listOf("Spare"), found.map { it.name })
 
