@@ -105,10 +105,11 @@ class SdcpConnectionTest {
     }
 
     @Test
-    fun `the camera's stream address comes from the printer, and a refusal says why`() = runBlocking {
+    fun `the camera's stream is the printer's, on the host the app reaches it by, and a refusal says why`() = runBlocking {
         withTimeout(5_000) { connection.state.first { it.link == PrinterLink.Online } }
         answers[SdcpConnection.CMD_VIDEO] = """{"Ack":0,"VideoUrl":"192.168.1.40:3031/video"}"""
-        assertEquals(CameraFeed.Mjpeg("http://192.168.1.40:3031/video"), connection.camera.open().getOrThrow())
+        // The port and path the printer names, on the saved host (the same at home; what a VPN reaches away).
+        assertEquals(CameraFeed.Mjpeg(SdcpConnection.streamUrl("192.168.1.40:3031/video", server.hostName)), connection.camera.open().getOrThrow())
         assertEquals(1, sent(SdcpConnection.CMD_VIDEO)["Enable"]!!.jsonPrimitive.int)
 
         answers[SdcpConnection.CMD_VIDEO] = """{"Ack":1}"""
