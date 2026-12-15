@@ -9,20 +9,22 @@ import javax.net.SocketFactory
 
 /**
  * Sockets for printer hosts that go out over the local network (Wi-Fi or
- * Ethernet, from [localNetwork]) when they connect to a LAN address.
+ * Ethernet) when they connect to an address on it ([localNetworkFor] says which).
  *
  * Android sends a socket over the default network, and that is mobile data
  * whenever the phone decides Wi-Fi is weak or has no internet (Samsung's
  * "Switch to mobile data", Android's Adaptive Wi-Fi), so a printer on the LAN
  * becomes unreachable for a while and the first tries fail at once. A socket
  * bound to the Wi-Fi network reaches it regardless. Addresses outside the LAN
- * (a remote OctoPrint, a VPN such as Tailscale) keep the default route.
+ * (a remote OctoPrint, a VPN such as Tailscale), and home addresses seen from
+ * another Wi-Fi (carried by a VPN's subnet route), keep the default route.
  *
  * [bind] binds a socket to a network; it is the platform's
  * android.net.Network.bindSocket, injected so this stays testable on the JVM.
  */
 internal class LanSocketFactory<N : Any>(
-    private val localNetwork: () -> N?,
+    /** The local network [InetAddress] is on; null to keep the default route. */
+    private val localNetworkFor: (InetAddress) -> N?,
     private val bind: (N, Socket) -> Unit,
 ) : SocketFactory() {
 
@@ -50,8 +52,8 @@ internal class LanSocketFactory<N : Any>(
         override fun connect(endpoint: SocketAddress, timeout: Int) {
             val address = (endpoint as? InetSocketAddress)?.address
             if (address != null && address.isOnLan()) {
-                // Without a local network the default route is all there is.
-                localNetwork()?.let { network -> runCatching { bind(network, this) } }
+                // Not on a local network: the default route (a VPN, or nothing) is all there is.
+                localNetworkFor(address)?.let { network -> runCatching { bind(network, this) } }
             }
             super.connect(endpoint, timeout)
         }

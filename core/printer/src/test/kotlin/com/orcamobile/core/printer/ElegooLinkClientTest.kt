@@ -52,6 +52,7 @@ class ElegooLinkClientTest {
         sdcpPort = server.port,
         sdcpSettleMillis = 0,
         partAnswerMillis = partAnswerMillis,
+        retryPauseMillis = 0,
     )
 
     private fun gcode(bytes: Int) = temp.newFile("cube.gcode").apply { writeBytes(Random(7).nextBytes(bytes)) }
@@ -180,12 +181,27 @@ class ElegooLinkClientTest {
     }
 
     @Test
-    fun `an unanswered middle part fails without asking the printer`() = runBlocking {
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+    fun `an unanswered middle part is sent again, then fails without asking the printer`() = runBlocking {
+        repeat(ElegooLinkClient.PART_TRIES) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) }
         val error = client(partAnswerMillis = 300).upload(gcode(ElegooLinkClient.PART_BYTES + 500).path, "cube.gcode", startPrint = false)
             .exceptionOrNull()
         assertTrue(error?.message.orEmpty().startsWith("The printer stopped answering the upload at 0%"), error?.message)
-        assertEquals(1, server.requestCount)
+        assertEquals(ElegooLinkClient.PART_TRIES, server.requestCount)
+    }
+
+    @Test
+    fun `a dropped part is sent again at its offset and the upload goes on`() = runBlocking {
+        val file = gcode(ElegooLinkClient.PART_BYTES + 500)
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        repeat(2) { server.enqueue(uploadOk) }
+
+        client().upload(file.path, "cube.gcode", startPrint = false).getOrThrow()
+
+        val offsets = List(server.requestCount) { server.takeRequest() }.mapNotNull { request ->
+            request.body.readUtf8().takeIf { it.isNotEmpty() }?.let { field(it, "Offset") }
+        }
+        // Only two answers were waiting after the dropped one: the first part went again.
+        assertEquals(listOf("0", ElegooLinkClient.PART_BYTES.toString()), offsets.takeLast(2))
     }
 
     /** A multipart form field's value. */

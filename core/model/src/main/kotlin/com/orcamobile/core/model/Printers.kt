@@ -53,6 +53,21 @@ sealed interface PrinterLink {
     data class Offline(val reason: String?) : PrinterLink
 }
 
+/** How the phone reaches a printer's address, from the networks it is on now. */
+enum class PrinterReach {
+    /** Over the local network the printer is on: the phone is at home. */
+    HOME,
+
+    /** Through a VPN (Tailscale or similar) that carries the address: from anywhere. */
+    REMOTE,
+
+    /** A home-network address the phone has no way to now: away from home, no VPN for it. */
+    AWAY,
+
+    /** Can't tell (a public address, or a name that doesn't resolve). */
+    UNKNOWN,
+}
+
 /** A print job, as the printer reports it. */
 data class PrintJob(
     val fileName: String,

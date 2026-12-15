@@ -93,15 +93,26 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun PrinterRoute(onBack: () -> Unit, onEdit: (String) -> Unit, viewModel: PrinterViewModel = hiltViewModel()) {
+fun PrinterRoute(
+    onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenRemoteAccess: () -> Unit,
+    viewModel: PrinterViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    PrinterScreen(state, viewModel::onIntent, onBack, onEdit)
+    PrinterScreen(state, viewModel::onIntent, onBack, onEdit, onOpenRemoteAccess)
 }
 
 /** One printer, as the desktop's Device tab shows it: status, camera, controls, files and history. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBack: () -> Unit, onEdit: (String) -> Unit) {
+fun PrinterScreen(
+    state: PrinterUiState,
+    onIntent: (PrinterIntent) -> Unit,
+    onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenRemoteAccess: () -> Unit = {},
+) {
     val printer = state.printer
     Scaffold(
         containerColor = Color.Transparent,
@@ -110,7 +121,10 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(printer?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        state.status?.let { Text(statusText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ReachTag(state.reach)
+                            state.status?.let { Text(statusText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                 },
                 navigationIcon = {
@@ -148,13 +162,20 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
                         }
                     }
                 }
-                (status?.link as? PrinterLink.Offline)?.let { offline ->
+                if (awayFromIt(status, state.reach)) {
+                    // Not a fault to read about: the phone is away, and here is how to reach it.
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
-                        Text(
-                            offline.reason ?: stringResource(R.string.devices_offline_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        )
+                        AwayNotice(onSetUp = onOpenRemoteAccess, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp))
+                    }
+                } else {
+                    (status?.link as? PrinterLink.Offline)?.let { offline ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                            Text(
+                                offline.reason ?: stringResource(R.string.devices_offline_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            )
+                        }
                     }
                 }
                 status?.message?.let { message ->

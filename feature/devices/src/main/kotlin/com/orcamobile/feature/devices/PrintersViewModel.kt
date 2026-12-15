@@ -2,10 +2,13 @@ package com.orcamobile.feature.devices
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orcamobile.core.domain.printer.NetworkReach
 import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
+import com.orcamobile.core.domain.printer.printerHostName
 import com.orcamobile.core.model.PrinterLink
+import com.orcamobile.core.model.PrinterReach
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
@@ -16,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,6 +30,8 @@ data class PrinterCard(
     /** Null where its protocol only takes uploads (no live status). */
     val state: PrinterState?,
     val selected: Boolean,
+    /** How the phone reaches it now: at home, remotely through a VPN, or not from here. */
+    val reach: PrinterReach = PrinterReach.UNKNOWN,
 )
 
 data class PrintersUiState(
@@ -53,6 +57,7 @@ class PrintersViewModel @Inject constructor(
     private val repository: PrinterRepository,
     private val sessions: PrinterSessions,
     private val sendQueue: SendQueue,
+    private val networkReach: NetworkReach,
 ) : ViewModel() {
 
     val state: StateFlow<PrintersUiState> = combine(repository.printers, repository.selected) { printers, selected -> printers to selected }
@@ -60,9 +65,9 @@ class PrintersViewModel @Inject constructor(
         .flatMapLatest { (printers, selected) ->
             if (printers.isEmpty()) return@flatMapLatest flowOf(PrintersUiState(loading = false))
             val cards = printers.map { printer ->
-                val connection = sessions.connection(printer)
-                connection?.state?.map { PrinterCard(printer, it, printer.id == selected) }
-                    ?: flowOf(PrinterCard(printer, null, printer.id == selected))
+                val status = sessions.connection(printer)?.state ?: flowOf(null)
+                val reach = printerHostName(printer.host.baseUrl)?.let(networkReach::reach) ?: flowOf(PrinterReach.UNKNOWN)
+                combine(status, reach) { state, how -> PrinterCard(printer, state, printer.id == selected, how) }
             }
             combine(cards) { PrintersUiState(loading = false, printers = it.toList()) }
         }

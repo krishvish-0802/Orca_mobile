@@ -28,6 +28,8 @@
     <string name="home_printer_upload_only">Ready to receive prints</string>
     <string name="home_printer_connecting">Connecting…</string>
     <string name="home_printer_offline">Not reachable</string>
+    <string name="home_printer_away">Away from home: set up remote access in Printers</string>
+    <string name="home_printer_remote">Remote · %1$s</string>
     <string name="home_printer_online">Connected</string>
     <string name="home_printer_idle">Ready</string>
     <string name="home_printer_preparing">Getting ready</string>

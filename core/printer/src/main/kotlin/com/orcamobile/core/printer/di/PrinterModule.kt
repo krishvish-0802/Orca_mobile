@@ -3,6 +3,7 @@ package com.orcamobile.core.printer.di
 import android.content.Context
 import android.net.Network
 import com.orcamobile.core.domain.printer.CameraFrames
+import com.orcamobile.core.domain.printer.NetworkReach
 import com.orcamobile.core.domain.printer.PrintHostClientFactory
 import com.orcamobile.core.domain.printer.PrinterConnectionFactory
 import com.orcamobile.core.domain.printer.PrinterDiscovery
@@ -25,6 +26,7 @@ import com.orcamobile.core.printer.discovery.CompositePrinterDiscovery
 import com.orcamobile.core.printer.discovery.PrinterDiscoverer
 import com.orcamobile.core.printer.elegoo.ElegooLinkAdapter
 import com.orcamobile.core.printer.elegoo.SdcpDiscovery
+import com.orcamobile.core.printer.http.AndroidNetworkReach
 import com.orcamobile.core.printer.http.CertificatePins
 import com.orcamobile.core.printer.http.HttpCameraFrames
 import com.orcamobile.core.printer.http.LanSocketFactory
@@ -50,6 +52,9 @@ import okhttp3.OkHttpClient
 internal interface PrinterModule {
     @Binds
     fun clientFactory(impl: DefaultPrintHostClientFactory): PrintHostClientFactory
+
+    @Binds
+    fun networkReach(impl: AndroidNetworkReach): NetworkReach
 
     @Binds
     @IntoSet
@@ -145,7 +150,7 @@ internal object PrinterNetworkModule {
         return OkHttpClient.Builder()
             // A printer on the LAN is reached over Wi-Fi even while Android
             // prefers mobile data (see LanSocketFactory).
-            .socketFactory(LanSocketFactory(localNetwork::current) { network: Network, socket -> network.bindSocket(socket) })
+            .socketFactory(LanSocketFactory(localNetwork::networkFor) { network: Network, socket -> network.bindSocket(socket) })
             // A fresh connection per request, as desktop OrcaSlicer's curl makes:
             // printers' small web servers drop idle connections without notice.
             .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
