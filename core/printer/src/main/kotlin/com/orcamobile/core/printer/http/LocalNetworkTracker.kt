@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.RouteInfo
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,6 +125,7 @@ private fun LinkProperties?.addressRanges(): List<IpPrefix> =
 
 /** The ranges a VPN carries, as its routes say (not the ones it excludes). */
 private fun LinkProperties?.routeRanges(): List<IpPrefix> = this?.routes.orEmpty().mapNotNull { route ->
-    if (route.type != RouteInfo.RTN_UNICAST) return@mapNotNull null
+    // Before Android 13 a route can't say it excludes a range; all are taken as carried.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && route.type != RouteInfo.RTN_UNICAST) return@mapNotNull null
     IpPrefix(route.destination.address, route.destination.prefixLength)
 }
