@@ -1,10 +1,10 @@
 package com.orcamobile.feature.prepare
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,13 +35,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.component.CenteredScrollRow
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.TextButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.model.PlateSettingKeys
@@ -57,11 +57,7 @@ import com.orcamobile.core.model.PlateSettingKeys
 internal fun PlateStrip(state: PrepareUiState, onIntent: (PrepareIntent) -> Unit, modifier: Modifier = Modifier) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val enabled = state.canSwitchPlate
-    Row(
-        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    CenteredScrollRow(modifier, contentPadding = PaddingValues(horizontal = 8.dp)) {
         state.plates.forEachIndexed { index, plate ->
             val current = index == state.currentPlate
             FilterChip(

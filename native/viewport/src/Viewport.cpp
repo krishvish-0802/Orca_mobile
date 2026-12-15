@@ -4,6 +4,8 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <chrono>
+#include <iterator>
 #include <cmath>
 #include <memory>
 #include <limits>
@@ -22,6 +24,12 @@
 namespace orca::viewport {
 
 namespace {
+// The showcase's timeline, seconds: printing, then standing until the fade, which takes this long.
+constexpr float kShowcasePrint = 6.5f;
+constexpr float kShowcaseFadeAt = 9.0f;
+constexpr float kShowcaseFade = 0.8f;
+// The turntable's speed, radians a second.
+constexpr float kShowcaseSpin = 0.16f;
 
 constexpr const char* kLogTag = "OrcaViewport";
 
@@ -99,11 +107,22 @@ private:
 struct Color {
     float r, g, b, a;
 };
-constexpr Color kBackground{0.90f, 0.92f, 0.92f, 1.0f};
-constexpr Color kPlate{0.78f, 0.80f, 0.80f, 1.0f};
-constexpr Color kGrid{0.62f, 0.65f, 0.65f, 1.0f};
-constexpr Color kOutline{0.25f, 0.28f, 0.28f, 1.0f};
-constexpr Color kFloor{0.80f, 0.83f, 0.83f, 1.0f};    // faint: just a sense of ground
+// The build area's colours, by day and by night: the backdrop's top and
+// bottom, the floor grid round the bed, and the plate: a dark textured PEI
+// sheet (its grain, its lines, its steel edge).
+struct Scene {
+    Color sky_top, sky_bottom, floor, plate, plate_line, plate_edge;
+};
+constexpr Scene kDayScene{
+    {0.95f, 0.96f, 0.97f, 1.0f}, {0.82f, 0.85f, 0.88f, 1.0f}, {0.55f, 0.58f, 0.62f, 0.35f},
+    {0.16f, 0.17f, 0.19f, 1.0f}, {0.34f, 0.36f, 0.40f, 1.0f}, {0.62f, 0.64f, 0.67f, 1.0f},
+};
+constexpr Scene kNightScene{
+    {0.11f, 0.12f, 0.14f, 1.0f}, {0.03f, 0.035f, 0.045f, 1.0f}, {0.45f, 0.48f, 0.52f, 0.22f},
+    {0.19f, 0.20f, 0.22f, 1.0f}, {0.38f, 0.40f, 0.44f, 1.0f}, {0.42f, 0.44f, 0.47f, 1.0f},
+};
+// Seen from under the bed, the plate is glass with a slight tint of its colour.
+constexpr float kPlateSeenFromBelow = 0.14f;
 constexpr Color kModel{0.00f, 0.55f, 0.55f, 1.0f};
 constexpr Color kSelected{0.95f, 0.55f, 0.10f, 1.0f};
 // Volumes that are not printed themselves, drawn see-through (desktop colors, roughly).
@@ -192,6 +211,16 @@ struct Viewport::Impl {
     std::shared_ptr<const Overlay> overlay;
     std::shared_ptr<const Overlay> scene_overlay;
     std::optional<CutView> cut_view;
+    bool dark = false;
+    // The part of the view not covered by menus: left, top, right, bottom px.
+    float focus[4] = {0, 0, 0, 0};
+    // The showcase: on, since when, and the last frame (for the turntable).
+    bool showcase = false;
+    // The surface's size, once known.
+    int surface_width = 0;
+    int surface_height = 0;
+    std::chrono::steady_clock::time_point showcase_start;
+    std::chrono::steady_clock::time_point showcase_last;
 
     // Toolpaths: the shown data (kept for context loss) and whether it needs uploading.
     std::shared_ptr<const libvgcode::GCodeInputData> toolpaths;
@@ -200,6 +229,7 @@ struct Viewport::Impl {
     std::array<std::size_t, 2> layer_range{0, static_cast<std::size_t>(-1)};
     ToolpathColoring coloring = ToolpathColoring::FeatureType;
     bool toolpath_view_dirty = false;
+    bool camera_moving = false;
     bool has_toolpaths = false;
     Eigen::Vector3f toolpaths_min{0, 0, 0};
     Eigen::Vector3f toolpaths_max{0, 0, 0};
@@ -208,7 +238,11 @@ struct Viewport::Impl {
     GlProgram lit_program;
     GlProgram part_program;
     GlProgram line_program;
-    GpuBatch plate, grid, outline, floor;
+    GlProgram sky_program;
+    GlProgram plate_program;
+    GlProgram fade_program;
+    GLuint sky_vao = 0;
+    GpuBatch plate, grid, outline, floor, edge;
     // One vertex array per part mesh, shared by the instances that use it.
     std::map<const PartMesh*, GpuBatch> part_batches;
     std::map<const PaintOverlayMesh*, GpuBatch> paint_batches;
@@ -241,19 +275,19 @@ struct Viewport::Impl {
 
     void frame_scene_locked()
     {
-        const Eigen::AlignedBox3f parts_box = parts_box_locked();
-        if (has_toolpaths) {
-            camera.frame((toolpaths_min + toolpaths_max) * 0.5f, (toolpaths_max - toolpaths_min).norm() * 0.5f);
-        } else if (!parts_box.isEmpty()) {
-            camera.frame(parts_box.center(), parts_box.diagonal().norm() * 0.5f);
-        } else if (has_bed) {
-            const Eigen::Vector3f center((bed_geometry.min_x + bed_geometry.max_x) * 0.5f,
-                                         (bed_geometry.min_y + bed_geometry.max_y) * 0.5f, 0.0f);
-            const float radius = 0.5f * std::hypot(bed_geometry.max_x - bed_geometry.min_x,
-                                                   bed_geometry.max_y - bed_geometry.min_y);
-            camera.frame(center, radius);
+        // The whole plate, and whatever stands on it or off it: zooming in is the user's to do.
+        Eigen::AlignedBox3f box = parts_box_locked();
+        if (has_bed) {
+            box.extend(Eigen::Vector3f(bed_geometry.min_x, bed_geometry.min_y, 0.0f));
+            box.extend(Eigen::Vector3f(bed_geometry.max_x, bed_geometry.max_y, 0.0f));
         }
-        framed = has_toolpaths || !parts_box.isEmpty() || has_bed;
+        if (has_toolpaths) {
+            box.extend(toolpaths_min);
+            box.extend(toolpaths_max);
+        }
+        if (!box.isEmpty())
+            camera.frame(box.center(), box.diagonal().norm() * 0.5f);
+        framed = !box.isEmpty();
     }
 
     // GL thread: vertex arrays for exactly the meshes the parts use.
@@ -313,6 +347,8 @@ struct Viewport::Impl {
                     glUniform3f(part_program.uniform("u_eye"), eye.x(), eye.y(), eye.z());
                     glUniform4f(part_program.uniform("u_plane"), 0.0f, 0.0f, 0.0f, 0.0f);
                     glUniform1f(part_program.uniform("u_clip_above"), 0.0f);
+                    glUniform1f(part_program.uniform("u_reveal"), -1.0f);
+                    glUniform1f(part_program.uniform("u_fade"), 1.0f);
                     glUniform4f(part_program.uniform("u_color"), shape.color[0], shape.color[1], shape.color[2], shape.color[3]);
                     // Lies on the model's surfaces (a section on a cut face): pulled toward the camera.
                     glEnable(GL_POLYGON_OFFSET_FILL);
@@ -378,7 +414,12 @@ void Viewport::on_surface_created()
     d.lit_program.abandon();
     d.part_program.abandon();
     d.line_program.abandon();
+    d.sky_program.abandon();
+    d.plate_program.abandon();
+    d.fade_program.abandon();
+    d.sky_vao = 0;
     d.plate.abandon();
+    d.edge.abandon();
     d.grid.abandon();
     d.outline.abandon();
     d.floor.abandon();
@@ -398,7 +439,12 @@ void Viewport::on_surface_created()
     std::string error;
     d.gl_ready = d.lit_program.build(shaders::kLitVertex, shaders::kLitFragment, error) &&
                  d.part_program.build(shaders::kPartVertex, shaders::kPartFragment, error) &&
-                 d.line_program.build(shaders::kLineVertex, shaders::kLineFragment, error);
+                 d.line_program.build(shaders::kLineVertex, shaders::kLineFragment, error) &&
+                 d.sky_program.build(shaders::kSkyVertex, shaders::kSkyFragment, error) &&
+                 d.plate_program.build(shaders::kPlateVertex, shaders::kPlateFragment, error) &&
+                 d.fade_program.build(shaders::kFadeLineVertex, shaders::kFadeLineFragment, error);
+    // The backdrop needs no vertex data, but a vertex array of its own to draw with.
+    glGenVertexArrays(1, &d.sky_vao);
     if (!d.gl_ready)
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Shader setup failed: %s", error.c_str());
 
@@ -418,6 +464,13 @@ void Viewport::on_surface_changed(int width_px, int height_px)
 {
     glViewport(0, 0, width_px, height_px);
     std::lock_guard<std::mutex> lock(m_impl->mutex);
+    // A new size frames the scene again: anything framed before the surface had its size
+    // (parts arriving first, as when returning to a screen) was framed for the wrong one.
+    if (width_px != m_impl->surface_width || height_px != m_impl->surface_height) {
+        m_impl->surface_width = width_px;
+        m_impl->surface_height = height_px;
+        m_impl->framed = false;
+    }
     m_impl->camera.set_viewport(width_px, height_px);
 }
 
@@ -437,6 +490,11 @@ void Viewport::draw()
     std::shared_ptr<const Overlay> scene_overlay;
     std::optional<CutView> cut_view;
     bool show_toolpaths = false;
+    bool camera_moving = false;
+    bool dark = false;
+    // The showcase: the height printed so far (none: below zero) and how opaque the parts are.
+    float reveal = -1.0f;
+    float fade = 1.0f;
     {
         std::lock_guard<std::mutex> lock(d.mutex);
         if (d.pending_bed) {
@@ -445,6 +503,7 @@ void Viewport::draw()
                 d.has_bed = !d.bed_geometry.plate_positions.empty();
             }
             d.plate.upload(d.bed_geometry.plate_positions, &d.bed_geometry.plate_normals);
+            d.edge.upload(d.bed_geometry.edge_positions, &d.bed_geometry.edge_normals);
             d.grid.upload(d.bed_geometry.grid_lines, nullptr);
             d.outline.upload(d.bed_geometry.outline_lines, nullptr);
             d.floor.upload(d.bed_geometry.floor_lines, nullptr);
@@ -473,6 +532,22 @@ void Viewport::draw()
         }
         if (!d.framed)
             d.frame_scene_locked();
+        if (d.showcase) {
+            // The parts printing up to the top of the tallest, standing, then fading; the
+            // camera turning on all the while.
+            const auto now = std::chrono::steady_clock::now();
+            const float t = std::chrono::duration<float>(now - d.showcase_start).count();
+            d.camera.spin(std::chrono::duration<float>(now - d.showcase_last).count() * kShowcaseSpin);
+            d.showcase_last = now;
+            const Eigen::AlignedBox3f box = d.parts_box_locked();
+            if (!box.isEmpty()) {
+                const float printed = std::min(t / kShowcasePrint, 1.0f);
+                // Done: the glowing layer goes above everything.
+                reveal = printed < 1.0f ? std::max(box.min().z(), 0.0f) + (box.max().z() - std::max(box.min().z(), 0.0f)) * printed
+                                        : box.max().z() + 10.0f;
+                fade = t < kShowcaseFadeAt ? 1.0f : std::max(0.0f, 1.0f - (t - kShowcaseFadeAt) / kShowcaseFade);
+            }
+        }
         camera = d.camera;
         parts = d.parts;
         selection = d.selection;
@@ -486,12 +561,25 @@ void Viewport::draw()
         scene_overlay = d.scene_overlay;
         cut_view = d.cut_view;
         show_toolpaths = d.has_toolpaths;
+        camera_moving = d.camera_moving;
+        dark = d.dark;
     }
 
-    glClearColor(kBackground.r, kBackground.g, kBackground.b, kBackground.a);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!d.gl_ready)
         return;
+    const Scene& scene = dark ? kNightScene : kDayScene;
+    // The backdrop, behind everything.
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    d.sky_program.use();
+    glUniform3f(d.sky_program.uniform("u_top"), scene.sky_top.r, scene.sky_top.g, scene.sky_top.b);
+    glUniform3f(d.sky_program.uniform("u_bottom"), scene.sky_bottom.r, scene.sky_bottom.g, scene.sky_bottom.b);
+    glBindVertexArray(d.sky_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
     d.sync_part_batches(parts);
     {
         std::vector<std::shared_ptr<const PaintOverlayMesh>> meshes;
@@ -511,31 +599,58 @@ void Viewport::draw()
     const Eigen::Matrix4f view_proj = projection * view;
     const Eigen::Vector3f eye = camera.eye();
 
-    // From under the bed the plate and its grid are hidden, so the first layer
-    // and the model's underside show; the outline and the floor stay for bearings.
+    // From under the bed the plate turns to tinted glass, drawn last over what's
+    // above it, so the first layer and the model's underside show through.
     const bool below_bed = eye.z() < 0.0f;
-    if (!below_bed) {
+    const auto draw_plate = [&](float alpha) {
+        const bool see_through = alpha < 1.0f;
+        if (see_through) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
+        }
         d.lit_program.use();
         glUniformMatrix4fv(d.lit_program.uniform("u_mvp"), 1, GL_FALSE, view_proj.data());
         glUniform3f(d.lit_program.uniform("u_eye"), eye.x(), eye.y(), eye.z());
-        glUniform4f(d.lit_program.uniform("u_color"), kPlate.r, kPlate.g, kPlate.b, kPlate.a);
+        glUniform4f(d.lit_program.uniform("u_color"), scene.plate_edge.r, scene.plate_edge.g, scene.plate_edge.b, alpha);
+        d.edge.draw(GL_TRIANGLES);
+        d.plate_program.use();
+        glUniformMatrix4fv(d.plate_program.uniform("u_mvp"), 1, GL_FALSE, view_proj.data());
+        glUniform3f(d.plate_program.uniform("u_eye"), eye.x(), eye.y(), eye.z());
+        glUniform3f(d.plate_program.uniform("u_base"), scene.plate.r, scene.plate.g, scene.plate.b);
+        glUniform3f(d.plate_program.uniform("u_line"), scene.plate_line.r, scene.plate_line.g, scene.plate_line.b);
+        glUniform4f(d.plate_program.uniform("u_bounds"), d.bed_geometry.min_x, d.bed_geometry.min_y,
+                    d.bed_geometry.max_x, d.bed_geometry.max_y);
+        glUniform1f(d.plate_program.uniform("u_alpha"), alpha);
         d.plate.draw(GL_TRIANGLES);
-    }
+        if (see_through) {
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        }
+    };
 
-    d.line_program.use();
-    glUniformMatrix4fv(d.line_program.uniform("u_mvp"), 1, GL_FALSE, view_proj.data());
-    const GLint line_color = d.line_program.uniform("u_color");
-    glUniform4f(line_color, kFloor.r, kFloor.g, kFloor.b, kFloor.a);
+    // The floor: a grid fading out round the bed, just a sense of ground.
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    d.fade_program.use();
+    glUniformMatrix4fv(d.fade_program.uniform("u_mvp"), 1, GL_FALSE, view_proj.data());
+    glUniform4f(d.fade_program.uniform("u_color"), scene.floor.r, scene.floor.g, scene.floor.b, scene.floor.a);
+    glUniform2f(d.fade_program.uniform("u_center"), (d.bed_geometry.min_x + d.bed_geometry.max_x) * 0.5f,
+                (d.bed_geometry.min_y + d.bed_geometry.max_y) * 0.5f);
+    glUniform1f(d.fade_program.uniform("u_reach"),
+                std::max(d.bed_geometry.max_x - d.bed_geometry.min_x, d.bed_geometry.max_y - d.bed_geometry.min_y) * 1.6f);
     d.floor.draw(GL_LINES);
-    if (!below_bed) {
-        glUniform4f(line_color, kGrid.r, kGrid.g, kGrid.b, kGrid.a);
-        d.grid.draw(GL_LINES);
-    }
-    glUniform4f(line_color, kOutline.r, kOutline.g, kOutline.b, kOutline.a);
-    d.outline.draw(GL_LINES);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    if (!below_bed)
+        draw_plate(1.0f);
 
     if (show_toolpaths) {
+        d.toolpath_renderer.set_reduced_detail(camera_moving);
         d.toolpath_renderer.render(view, projection);
+        if (below_bed)
+            draw_plate(kPlateSeenFromBelow);
         return;
     }
     d.part_program.use();
@@ -548,9 +663,16 @@ void Viewport::draw()
     const GLint clip_above = d.part_program.uniform("u_clip_above");
     glUniform4f(cut_plane, 0.0f, 0.0f, 0.0f, 0.0f);
     glUniform1f(clip_above, 0.0f);
+    glUniform1f(d.part_program.uniform("u_reveal"), reveal);
+    glUniform1f(d.part_program.uniform("u_fade"), fade);
     // Opaque model parts first, then the see-through volumes over them.
     for (int pass = 0; pass < 2; ++pass) {
         const bool see_through = pass == 1;
+        if (!see_through && fade < 1.0f) {
+            // The showcase fading: the parts blended over the plate.
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
         if (see_through) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -636,10 +758,36 @@ void Viewport::draw()
             glDisable(GL_POLYGON_OFFSET_FILL);
         }
     }
+    if (below_bed)
+        draw_plate(kPlateSeenFromBelow);
     if (scene_overlay)
         d.draw_overlay(*scene_overlay, d.scene_slot, view_proj, eye);
     if (overlay)
         d.draw_overlay(*overlay, d.tool_slot, view_proj, eye);
+}
+
+void Viewport::set_dark(bool dark)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->dark = dark;
+}
+
+void Viewport::set_showcase(bool on)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->showcase = on;
+    m_impl->showcase_start = m_impl->showcase_last = std::chrono::steady_clock::now();
+}
+
+void Viewport::set_focus(float left, float top, float right, float bottom)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    const float focus[4] = {left, top, right, bottom};
+    if (std::equal(std::begin(focus), std::end(focus), std::begin(m_impl->focus)))
+        return;
+    std::copy(std::begin(focus), std::end(focus), std::begin(m_impl->focus));
+    m_impl->camera.set_focus(left, top, right, bottom);
+    m_impl->framed = false;
 }
 
 void Viewport::set_paint_overlay(int object, int volume, std::shared_ptr<const PaintOverlayMesh> overlay)
@@ -834,6 +982,9 @@ void Viewport::set_parts(std::vector<Part> parts)
         d.selection.reset();
     if (frame)
         d.frame_scene_locked();
+    // The showcase prints each model it's given from the plate up.
+    if (d.showcase)
+        d.showcase_start = d.showcase_last = std::chrono::steady_clock::now();
 }
 
 void Viewport::frame_next_parts()
@@ -1129,6 +1280,12 @@ void Viewport::fit()
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);
     m_impl->frame_scene_locked();
+}
+
+void Viewport::set_camera_moving(bool moving)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->camera_moving = moving;
 }
 
 } // namespace orca::viewport

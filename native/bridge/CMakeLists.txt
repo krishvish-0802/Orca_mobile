@@ -80,6 +80,6 @@ if (ANDROID)
 endif ()
 
 if (ORCA_BUILD_CLI)
-    add_executable(orca_slice_cli cli/orca_slice_cli.cpp)
+    add_executable(orca_slice_cli cli/orca_slice_cli.cpp cli/ArrangeCheck.cpp)
     target_link_libraries(orca_slice_cli PRIVATE orca_engine_core)
 endif ()

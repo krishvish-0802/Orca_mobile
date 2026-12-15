@@ -17,6 +17,7 @@ import com.orcamobile.core.model.PlateInfo
 import com.orcamobile.core.model.PresetChoices
 import com.orcamobile.core.model.PresetKind
 import com.orcamobile.core.model.PresetSelection
+import com.orcamobile.core.model.PrimitiveShape
 import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintStartOptions
@@ -73,6 +74,8 @@ data class PrepareUiState(
     val plateNotice: PlateNotice? = null,
     /** The selected instance's transform, for the object panel. */
     val transform: InstanceTransform? = null,
+    /** The build area goes dark while the phone is in night mode. */
+    val darkBuildArea: Boolean = true,
     /** Scaling one axis scales all three. */
     val uniformScale: Boolean = true,
     /** The next tap on an object lays it on the side tapped. */
@@ -167,6 +170,9 @@ enum class PlateTask {
 
     /** Adding, removing, switching or changing a plate. */
     PLATES,
+
+    /** Adding objects (files from the phone, shapes). */
+    ADD,
 }
 
 /** The desktop's mesh tools, each with a view model of its own. */
@@ -294,7 +300,16 @@ sealed interface PrintHostStatus {
     data class Failed(val message: String) : PrintHostStatus
 }
 
+/** Opens Prepare on an empty plate (in place of a model's path): objects are added there. */
+const val NEW_PLATE = "new:plate"
+
 sealed interface PrepareIntent {
+    /** Adds the documents at [uris] (from the phone) as objects of their own, in the middle of the bed. */
+    data class AddFiles(val uris: List<String>) : PrepareIntent
+
+    /** Adds a new object of [shape] in the middle of the bed. */
+    data class AddShape(val shape: PrimitiveShape) : PrepareIntent
+
     data object Slice : PrepareIntent
 
     data class Select(val instance: InstanceRef?) : PrepareIntent
@@ -333,6 +348,9 @@ sealed interface PrepareIntent {
 
     /** Saves the project to a new document (asks where). */
     data object SaveProjectAs : PrepareIntent
+
+    /** Whether the build area goes dark while the phone is in night mode. */
+    data class SetDarkBuildArea(val dark: Boolean) : PrepareIntent
 
     data object DismissSaveResult : PrepareIntent
 
@@ -495,8 +513,25 @@ sealed interface PrepareIntent {
 /** Navigation argument: the model file to open. */
 const val PREPARE_MODEL_PATH_ARG = "modelPath"
 
-/** What leaving would lose: [settingsChanges] unsaved settings changes, and the plate's edits when [plateChanged]. */
-data class LeavePrompt(val settingsChanges: Int, val plateChanged: Boolean)
+/** The [PREPARE_MODEL_PATH_ARG] for several files opened together on one plate. */
+fun preparePaths(paths: List<String>): String = paths.joinToString(PATH_SEPARATOR)
+
+internal const val PATH_SEPARATOR = "\n"
+
+/**
+ * What leaving would lose: [settingsChanges] unsaved settings changes, the plate's edits when
+ * [plateChanged], and the slice when [slice] isn't null.
+ */
+data class LeavePrompt(val settingsChanges: Int, val plateChanged: Boolean, val slice: LeftSlice? = null)
+
+/** A slice that leaving would lose. */
+enum class LeftSlice {
+    /** Sliced, and not kept: it would be sliced again to print or export. */
+    DONE,
+
+    /** Still slicing: leaving stops it. */
+    RUNNING,
+}
 
 /** What to do with unsaved settings changes on leaving. */
 enum class LeaveChoice {

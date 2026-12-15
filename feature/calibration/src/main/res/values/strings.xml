@@ -5,7 +5,6 @@
     <string name="calibration_intro">Each test opens on the plate with the settings it needs as unsaved changes. Slice and print it, then read the result off the print.</string>
     <string name="calibration_printing_with">Prints on %1$s</string>
     <string name="calibration_guide">Calibration Guide</string>
-    <string name="calibration_guide_description">Which test to run first, and how to read each one</string>
     <string name="calibration_retry">Try again</string>
     <string name="calibration_section_tests">Tests</string>
     <string name="calibration_section_advanced">Advanced</string>

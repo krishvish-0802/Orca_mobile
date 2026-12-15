@@ -10,7 +10,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.SimplifyDetail
 import com.orcamobile.core.model.SimplifySettings
 import java.text.NumberFormat
@@ -38,7 +39,7 @@ internal fun SimplifyPanel(
 ) {
     val settings = state.simplify
     val set: (SimplifySettings) -> Unit = { onIntent(PrepareIntent.SetSimplify(it)) }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(R.string.prepare_simplify_title, partName ?: state.selectedObjectName.orEmpty()),
@@ -51,7 +52,7 @@ internal fun SimplifyPanel(
                     SegmentedButton(
                         selected = settings.byRatio == (index == 1),
                         onClick = { set(settings.copy(byRatio = index == 1)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size, baseShape = OctagonShape),
                         icon = {},
                     ) { Text(stringResource(label)) }
                 }

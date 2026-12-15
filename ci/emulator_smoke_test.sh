@@ -57,6 +57,14 @@ echo "${preview}" | grep -q '"error"' && { echo "Preview failed: ${preview}"; ex
 layers="$(echo "${preview}" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["layerZs"]))')"
 (( layers == 100 )) || { echo "Expected 100 preview layers, got ${layers}"; exit 1; }
 
+echo "== Arranging split pieces, flat upright panels among them"
+python3 ci/make_arrange_test_model.py "${dir}/arrange-check.stl"
+adb push "${dir}/arrange-check.stl" "${remote}/arrange-check.stl"
+capture --arrange-check arrange-check.stl
+arranged="$(echo "${output}" | grep '^{' | tail -n 1)"
+echo "${arranged}" | grep -q '"pieces":5' || { echo "Expected 5 pieces: ${arranged}"; exit 1; }
+echo "${arranged}" | grep -q '"overlaps":\[\]' || { echo "Arranged pieces overlap: ${arranged}"; exit 1; }
+
 echo "== Slicing with OrcaSlicer system presets (Creality)"
 adb push "${dir}/test-profiles.tar.gz" "${remote}/"
 adb shell "cd ${remote} && rm -rf profiles && tar -xzf test-profiles.tar.gz"

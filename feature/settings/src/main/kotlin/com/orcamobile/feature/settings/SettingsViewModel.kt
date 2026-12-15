@@ -85,6 +85,19 @@ class SettingsViewModel @Inject constructor(
         return (start.keys + changes.keys).filterTo(mutableSetOf()) { start[it] != changes[it] }
     }
 
+    /** Presets shown while others were chosen (from the plate): reads the chosen ones. */
+    private fun reloadIfOtherPresets() {
+        val shown = source ?: return
+        if (shown.subject != null) return
+        viewModelScope.launch {
+            if (sources.chosenPresets() == shown.presets) return@launch
+            loadJob?.cancel()
+            visitStart = null
+            _state.update { it.copy(loading = true) }
+            loadJob = viewModelScope.launch { load() }
+        }
+    }
+
     /** Leaves; discarding first takes the presets back to how they are saved, as the desktop's Discard does. */
     private fun leave(keep: Boolean) {
         val active = source
@@ -109,11 +122,15 @@ class SettingsViewModel @Inject constructor(
                 if (keep == null) _state.update { it.copy(leaving = null) } else leave(keep)
                 return
             }
+            SettingsIntent.Reopen -> {
+                reloadIfOtherPresets()
+                return
+            }
             else -> Unit
         }
         val source = source ?: return
         when (intent) {
-            SettingsIntent.Leave, is SettingsIntent.ConfirmLeave -> Unit // answered above
+            SettingsIntent.Leave, is SettingsIntent.ConfirmLeave, SettingsIntent.Reopen -> Unit // answered above
             is SettingsIntent.SelectKind -> refresh { copy(kind = intent.kind, pageIndex = 0) }
             is SettingsIntent.SelectPage -> _state.update { it.copy(pageIndex = intent.index.coerceIn(0, (it.pages.size - 1).coerceAtLeast(0))) }
             is SettingsIntent.SetMode -> refresh { copy(mode = intent.mode) }

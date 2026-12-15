@@ -418,6 +418,13 @@ void emboss_update(Project& project, std::size_t object_index, std::size_t volum
         Transform3d volume_tr = volume.get_matrix();
         if (volume.emboss_shape && volume.emboss_shape->fix_3mf_tr)
             volume_tr = volume_tr * volume.emboss_shape->fix_3mf_tr->inverse();
+        // The text's size is its letters' (or picture's) size: a stretch of its plane
+        // (a size shown live while the wheel turned, emboss_stretch) gives way to the
+        // shape made anew at that size.
+        const double across = volume_tr.linear().col(0).norm();
+        const double up = volume_tr.linear().col(1).norm();
+        if (across > 0 && up > 0 && (std::abs(across - 1.0) > 1e-6 || std::abs(up - 1.0) > 1e-6))
+            volume_tr = volume_tr * Eigen::Scaling(1.0 / across, 1.0 / up, 1.0);
         const bool outside = type == Slic3r::ModelVolumeType::MODEL_PART;
         Slic3r::TriangleMesh mesh = make_mesh(object, &volume, shape, outside, use_surface, volume_tr);
         if (volume.type() != type)
@@ -467,6 +474,19 @@ void emboss_rotate(Project& project, std::size_t object_index, std::size_t volum
         Slic3r::ModelVolume& volume = embossed_at(object, volume_index);
         const Transform3d turned = volume.get_matrix() * Eigen::AngleAxisd(radians, Vec3d::UnitZ());
         volume.set_transformation(Slic3r::Geometry::Transformation(turned));
+        object.invalidate_bounding_box();
+    });
+}
+
+void emboss_stretch(Project& project, std::size_t object_index, std::size_t volume_index, double factor)
+{
+    if (!(factor > 0))
+        throw std::invalid_argument("A text stretches by a positive factor");
+    project.edit([&](Slic3r::Model& model) {
+        Slic3r::ModelObject& object = detail::object_at(model, object_index);
+        Slic3r::ModelVolume& volume = embossed_at(object, volume_index);
+        const Transform3d stretched = volume.get_matrix() * Eigen::Scaling(factor, factor, 1.0);
+        volume.set_transformation(Slic3r::Geometry::Transformation(stretched));
         object.invalidate_bounding_box();
     });
 }

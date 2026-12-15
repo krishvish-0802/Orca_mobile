@@ -64,6 +64,24 @@ void native_set_bed(JNIEnv* env, jclass, jlong handle, jfloatArray outline, jflo
     v->set_bed(std::move(bed));
 }
 
+void native_set_dark(JNIEnv*, jclass, jlong handle, jboolean dark)
+{
+    if (auto* v = viewport(handle))
+        v->set_dark(dark == JNI_TRUE);
+}
+
+void native_set_showcase(JNIEnv*, jclass, jlong handle, jboolean on)
+{
+    if (auto* v = viewport(handle))
+        v->set_showcase(on);
+}
+
+void native_set_focus(JNIEnv*, jclass, jlong handle, jfloat left, jfloat top, jfloat right, jfloat bottom)
+{
+    if (auto* v = viewport(handle))
+        v->set_focus(left, top, right, bottom);
+}
+
 using orca::viewport::Part;
 using orca::viewport::PartMesh;
 using orca::viewport::PartRef;
@@ -329,6 +347,18 @@ jboolean native_lift_volume(JNIEnv*, jclass, jlong handle, jlong project_handle,
     });
 }
 
+// Raises (or, negative, lowers) the highlighted volume by [dz] mm.
+jboolean native_lift_volume_by(JNIEnv*, jclass, jlong handle, jlong project_handle, jfloat dz)
+{
+    return change_volume(handle, project_handle, [&](Viewport&, orca::engine::Project& project,
+                                                     const orca::engine::InstanceRef& ref, std::size_t volume) {
+        if (dz == 0.0f)
+            return false;
+        project.translate_volume(ref, volume, {0.0, 0.0, double(dz)});
+        return true;
+    });
+}
+
 // Turns the highlighted volume about the vertical (counter-clockwise seen from above).
 jboolean native_rotate_volume(JNIEnv*, jclass, jlong handle, jlong project_handle, jfloat radians)
 {
@@ -436,6 +466,12 @@ void native_orbit(JNIEnv*, jclass, jlong handle, jfloat dx, jfloat dy)
         v->orbit(dx, dy);
 }
 
+void native_set_camera_moving(JNIEnv*, jclass, jlong handle, jboolean moving)
+{
+    if (auto* v = viewport(handle))
+        v->set_camera_moving(moving == JNI_TRUE);
+}
+
 void native_pan(JNIEnv*, jclass, jlong handle, jfloat dx, jfloat dy)
 {
     if (auto* v = viewport(handle))
@@ -504,6 +540,23 @@ jboolean native_emboss_rotate(JNIEnv*, jclass, jlong handle, jlong project_handl
         return JNI_FALSE;
     try {
         orca::engine::emboss_rotate(*project, std::size_t(object), std::size_t(volume), radians);
+    } catch (const std::exception&) {
+        return JNI_FALSE;
+    }
+    show_volume_change(*v, *project, {object, instance}, volume);
+    return JNI_TRUE;
+}
+
+// Stretches the text in its plane by `factor` (its size shown live); whether it did.
+jboolean native_emboss_stretch(JNIEnv*, jclass, jlong handle, jlong project_handle, jint object, jint instance, jint volume,
+                               jfloat factor)
+{
+    auto* v = viewport(handle);
+    auto* project = from_handle<orca::engine::Project>(project_handle);
+    if (v == nullptr || project == nullptr)
+        return JNI_FALSE;
+    try {
+        orca::engine::emboss_stretch(*project, std::size_t(object), std::size_t(volume), factor);
     } catch (const std::exception&) {
         return JNI_FALSE;
     }
@@ -583,6 +636,9 @@ const JNINativeMethod kMethods[] = {
     {"nativeSurfaceChanged", "(JII)V", reinterpret_cast<void*>(native_surface_changed)},
     {"nativeDraw", "(J)V", reinterpret_cast<void*>(native_draw)},
     {"nativeSetBed", "(J[FF)V", reinterpret_cast<void*>(native_set_bed)},
+    {"nativeSetDark", "(JZ)V", reinterpret_cast<void*>(native_set_dark)},
+    {"nativeSetFocus", "(JFFFF)V", reinterpret_cast<void*>(native_set_focus)},
+    {"nativeSetShowcase", "(JZ)V", reinterpret_cast<void*>(native_set_showcase)},
     {"nativeShowProject", "(JJ)V", reinterpret_cast<void*>(native_show_project)},
     {"nativeClearMesh", "(J)V", reinterpret_cast<void*>(native_clear_mesh)},
     {"nativePick", "(JFF)J", reinterpret_cast<void*>(native_pick)},
@@ -595,6 +651,7 @@ const JNINativeMethod kMethods[] = {
     {"nativePickVolume", "(JFF)[I", reinterpret_cast<void*>(native_pick_volume)},
     {"nativeMoveVolume", "(JJFFFF)Z", reinterpret_cast<void*>(native_move_volume)},
     {"nativeLiftVolume", "(JJFFFF)Z", reinterpret_cast<void*>(native_lift_volume)},
+    {"nativeLiftVolumeBy", "(JJF)Z", reinterpret_cast<void*>(native_lift_volume_by)},
     {"nativeRotateVolume", "(JJF)Z", reinterpret_cast<void*>(native_rotate_volume)},
     {"nativeRotateVolumeAxis", "(JJIF)Z", reinterpret_cast<void*>(native_rotate_volume_axis)},
     {"nativeScaleVolume", "(JJIF)Z", reinterpret_cast<void*>(native_scale_volume)},
@@ -606,6 +663,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeSetColoring", "(JI)V", reinterpret_cast<void*>(native_set_coloring)},
     {"nativeOrbit", "(JFF)V", reinterpret_cast<void*>(native_orbit)},
     {"nativePan", "(JFF)V", reinterpret_cast<void*>(native_pan)},
+    {"nativeSetCameraMoving", "(JZ)V", reinterpret_cast<void*>(native_set_camera_moving)},
     {"nativeZoom", "(JFFF)V", reinterpret_cast<void*>(native_zoom)},
     {"nativeFit", "(J)V", reinterpret_cast<void*>(native_fit)},
     {"nativeFrameNextParts", "(J)V", reinterpret_cast<void*>(native_frame_next_parts)},
@@ -613,6 +671,7 @@ const JNINativeMethod kMethods[] = {
     {"nativeEmbossHits", "(JIIIFF)Z", reinterpret_cast<void*>(native_emboss_hits)},
     {"nativeEmbossDrag", "(JJIIIFF)Z", reinterpret_cast<void*>(native_emboss_drag)},
     {"nativeEmbossRotate", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_rotate)},
+    {"nativeEmbossStretch", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_stretch)},
     {"nativeBedPoint", "(JFF)[F", reinterpret_cast<void*>(native_bed_point)},
 };
 

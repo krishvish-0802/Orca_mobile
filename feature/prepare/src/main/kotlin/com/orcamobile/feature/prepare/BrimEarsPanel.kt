@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.NumberField
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import kotlin.math.roundToInt
 
 /**
@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun BrimEarsPanel(state: BrimEarsUiState, objectName: String, onIntent: (BrimEarsIntent) -> Unit, onDone: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.prepare_ears_title, objectName), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             if (state.switchedToPainted) {

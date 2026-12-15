@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -39,7 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.Switch
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
 import com.orcamobile.core.designsystem.icon.OrcaIcons
 import com.orcamobile.core.model.ArrangeOptions
 import kotlinx.coroutines.delay
@@ -51,7 +52,7 @@ private const val NOTICE_MILLIS = 4_000L
 /** The most copies the copies sheet offers at once. */
 private const val MAX_COPIES = 50
 
-private enum class PlateSheet { ARRANGE_OPTIONS, COPIES, TO_PLATE, ALIGN }
+private enum class PlateSheet { ADD, ARRANGE_OPTIONS, COPIES, TO_PLATE, ALIGN }
 
 /**
  * The plate tools along the bottom of the plate: arrange (and its settings),
@@ -62,17 +63,19 @@ internal fun PlateToolbar(state: PrepareUiState, onIntent: (PrepareIntent) -> Un
     var sheet by rememberSaveable { mutableStateOf<PlateSheet?>(null) }
     val enabled = state.plateEditable
     val selected = state.selection != null
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        tonalElevation = 2.dp,
+        blur = false,
     ) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ToolButton(Icons.Filled.Add, stringResource(R.string.prepare_tool_add), enabled) {
+                sheet = PlateSheet.ADD
+            }
             ToolButton(OrcaIcons.Arrange, stringResource(R.string.prepare_tool_arrange), enabled) {
                 onIntent(PrepareIntent.Arrange)
             }
@@ -129,6 +132,7 @@ internal fun PlateToolbar(state: PrepareUiState, onIntent: (PrepareIntent) -> Un
     }
 
     when (sheet) {
+        PlateSheet.ADD -> AddObjectsSheet(onIntent) { sheet = null }
         PlateSheet.ARRANGE_OPTIONS -> ArrangeOptionsSheet(
             options = state.arrangeOptions,
             onChange = { onIntent(PrepareIntent.SetArrangeOptions(it)) },
@@ -228,6 +232,7 @@ private fun PlateTask.runningLabel(): Int = when (this) {
     PlateTask.ARRANGE_ALL -> R.string.prepare_tool_arranging_all
     PlateTask.ALIGN -> R.string.prepare_tool_aligning
     PlateTask.PLATES -> R.string.prepare_tool_plates
+    PlateTask.ADD -> R.string.prepare_tool_adding
 }
 
 @Composable

@@ -286,6 +286,38 @@ object OrcaIcons {
         }
     }
 
+    /** A 3D printer: its frame, the gantry and nozzle, a part on the bed. */
+    val Printer: ImageVector by lazy {
+        icon("Printer") {
+            // The frame, a ring: outside clockwise, inside the other way round.
+            moveTo(3f, 2f)
+            horizontalLineTo(21f)
+            verticalLineTo(22f)
+            horizontalLineTo(3f)
+            close()
+            moveTo(5f, 4f)
+            verticalLineTo(20f)
+            horizontalLineTo(19f)
+            verticalLineTo(4f)
+            close()
+            bar(5f, 8f, 14f)
+            // The nozzle under the gantry.
+            moveTo(10f, 9f)
+            horizontalLineTo(14f)
+            verticalLineTo(11f)
+            lineTo(12f, 13f)
+            lineTo(10f, 11f)
+            close()
+            // The part, then the bed.
+            square(10.5f, 13.5f, 3f)
+            moveTo(7f, 16.5f)
+            horizontalLineTo(17f)
+            verticalLineTo(18.5f)
+            horizontalLineTo(7f)
+            close()
+        }
+    }
+
     private fun icon(name: String, build: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
             .path(fill = SolidColor(Color.Black), pathBuilder = build)

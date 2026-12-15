@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discover_title">Discover</string>
+    <string name="discover_makerworld">MakerWorld</string>
+    <string name="discover_printables">Printables</string>
+    <string name="discover_back">Back</string>
+    <string name="discover_more">More</string>
+    <string name="discover_reload">Reload</string>
+    <string name="discover_home">Site home</string>
+    <string name="discover_open_in_browser">Open in browser</string>
+    <string name="discover_report">Page report</string>
+    <string name="discover_consent_title">%1$s is asking about cookies</string>
+    <string name="discover_consent_hint">Its question didn\'t show properly and was blocking the page. Answer here.</string>
+    <string name="discover_consent_reject">Reject non-essential</string>
+    <string name="discover_consent_accept">Accept all</string>
+    <string name="discover_report_share">Share</string>
+    <string name="discover_report_copy">Copy</string>
+    <string name="discover_downloading">Downloading %1$s</string>
+    <string name="discover_cancel">Cancel</string>
+    <string name="discover_remove">Remove</string>
+    <string name="discover_tray_title">Downloaded models</string>
+    <string name="discover_tray_hint">Ticked models open together on one plate, arranged. Keep browsing to add more.</string>
+    <plurals name="discover_tray_count">
+        <item quantity="one">%1$d model downloaded</item>
+        <item quantity="other">%1$d models downloaded</item>
+    </plurals>
+    <plurals name="discover_open_on_plate">
+        <item quantity="one">Open on plate</item>
+        <item quantity="other">Open %1$d on plate</item>
+    </plurals>
+    <string name="discover_3mf">3MF profiles</string>
+    <string name="discover_profiles_title">Print profiles</string>
+    <string name="discover_profiles_hint">Each is a 3MF with the model\'s plates and settings. Your printer\'s presets stay as chosen.</string>
+</resources>

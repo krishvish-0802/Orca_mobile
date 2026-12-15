@@ -10,13 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,32 +24,33 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.theme.SoftCutCornerShape
 
-/** Outer and inner corner radii of a grouped list: one rounded block, thin gaps between rows. */
-private val OuterCorner: Dp = 24.dp
-private val InnerCorner: Dp = 6.dp
-private val RowGap: Dp = 2.dp
+/** Outer and inner corner cuts of a grouped list: one chamfered block, thin gaps between rows. */
+private val OuterCorner: Dp = 16.dp
+private val InnerCorner: Dp = 4.dp
 
-/** The shape of row [index] of [count] in a group: round at the group's ends, slight between rows. */
+/** The shape of row [index] of [count] in a group: cut deep at the group's ends, slightly between rows. */
 fun groupItemShape(index: Int, count: Int): Shape {
     val top = if (index == 0) OuterCorner else InnerCorner
     val bottom = if (index == count - 1) OuterCorner else InnerCorner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return SoftCutCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** A bold section title in the accent color, with an optional "see all" arrow. */
+/** A quiet section label above a group, with an optional "see all" arrow. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, onMore: (() -> Unit)? = null) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+            .padding(start = 16.dp, top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         if (onMore != null) {
@@ -61,32 +61,22 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, onMore: (() -> U
     }
 }
 
-/** Rows drawn as one rounded block; each [rows] entry gets its place's shape. */
+/** Rows on one pane of glass, hairlines between them (inset, as iOS groups them); each [rows] entry is a row. */
 @Composable
 fun ListGroup(modifier: Modifier = Modifier, rows: List<@Composable () -> Unit>) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RowGap)) {
+    // Tint only, no blur: groups come many to a screen (and in long lists), and the backdrop is soft anyway.
+    Column(modifier.fillMaxWidth().glass(SoftCutCornerShape(OuterCorner), blur = false)) {
         rows.forEachIndexed { index, row ->
-            Surface(
-                shape = groupItemShape(index, rows.size),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) { row() }
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            row()
         }
     }
 }
 
-/** One row per item of [items], drawn as one rounded block. */
+/** One row per item of [items], on one pane of glass. */
 @Composable
 fun <T> ListGroup(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RowGap)) {
-        items.forEachIndexed { index, item ->
-            Surface(
-                shape = groupItemShape(index, items.size),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) { row(item) }
-        }
-    }
+    ListGroup(modifier, items.map { item -> @Composable { row(item) } })
 }
 
 /**

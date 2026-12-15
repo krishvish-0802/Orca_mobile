@@ -23,7 +23,7 @@ env:
 jobs:
   engine:
     name: Dependencies, engine and APK (${{ matrix.abi }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -178,7 +178,7 @@ jobs:
 
       - name: Build APK with the native engine
         run: >
-          ci/run_step.sh engine-apk ./gradlew --stacktrace :app:assembleDebug :core:engine:assembleDebugAndroidTest
+          ci/run_step.sh engine-apk ./gradlew --stacktrace :app:assembleRelease :core:engine:assembleDebugAndroidTest
           -Porca.native=true -Porca.depsPrefix="${DEPS_PREFIX}" -Porca.abis="${ORCA_ABI}"
           -Porca.ndkVersion="${NDK_REVISION}" -Porca.prebuiltEngineDir="${RUNNER_TEMP}/engine-libs"
           -Porca.versionCode="${{ github.run_number }}"
@@ -193,8 +193,8 @@ jobs:
       - name: Upload APK with engine
         uses: actions/upload-artifact@v4
         with:
-          name: orca-mobile-debug-${{ env.ORCA_ABI }}
-          path: app/build/outputs/apk/debug/*.apk
+          name: orca-mobile-${{ env.ORCA_ABI }}
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Upload engine device tests
         uses: actions/upload-artifact@v4
@@ -211,7 +211,7 @@ jobs:
   emulator-smoke:
     name: Slice on an Android emulator (x86_64)
     needs: engine
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -229,7 +229,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: orca-mobile-debug-x86_64
+          name: orca-mobile-x86_64
           path: smoke
 
       - uses: actions/download-artifact@v4
@@ -257,13 +257,14 @@ jobs:
   # Builds from main that passed the emulator test go to one rolling pre-release,
   # so a phone can always install the latest from a fixed link:
   # https://github.com/<owner>/<repo>/releases/download/latest-build/orca-mobile-arm64-v8a.apk
-  # A milestone branch (milestone-N) publishes to its own, milestone-N-build; its
-  # builds update from there until the release is deleted on merging into main.
+  # A milestone branch (milestone-N), or the ui-changes branch, publishes to its
+  # own, <branch>-build; its builds update from there until the release is
+  # deleted on merging into main.
   publish:
     name: Publish the latest build
     needs: [engine, emulator-smoke]
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/milestone-')) && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/milestone-') || github.ref == 'refs/heads/ui-changes') && github.event_name == 'push'
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:
@@ -276,7 +277,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: orca-mobile-debug-*
+          pattern: orca-mobile-*
           path: apks
 
       - name: Update the latest-build release
@@ -288,7 +289,7 @@ jobs:
           set -euo pipefail
           mkdir -p out
           for abi in arm64-v8a x86_64; do
-            cp "$(ls apks/orca-mobile-debug-${abi}/*.apk | head -n 1)" "out/orca-mobile-${abi}.apk"
+            cp "$(ls apks/orca-mobile-${abi}/*.apk | head -n 1)" "out/orca-mobile-${abi}.apk"
           done
           ls -l out
           git tag -f "${TAG}" "${GITHUB_SHA}"

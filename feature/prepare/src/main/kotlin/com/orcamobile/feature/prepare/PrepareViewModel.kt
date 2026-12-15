@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.engine.PresetCatalog
+import com.orcamobile.core.domain.model.ModelImportRepository
 import com.orcamobile.core.domain.model.UserSettingsRepository
 import com.orcamobile.core.domain.presets.PresetChange
 import com.orcamobile.core.domain.presets.PresetPicker
@@ -80,6 +81,7 @@ class PrepareViewModel @Inject constructor(
     private val saveProject: SaveProjectUseCase,
     private val documents: ProjectDocuments,
     private val printers: PrinterRepository,
+    private val imports: ModelImportRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PrepareUiState())
@@ -117,6 +119,7 @@ class PrepareViewModel @Inject constructor(
             open(modelPath)
             picker.choices.collect { applyPresets(it) }
         }
+        viewModelScope.launch { settings.darkBuildArea.collect { dark -> _state.update { it.copy(darkBuildArea = dark) } } }
         viewModelScope.launch {
             val options = settings.printStartOptions()
             updateHost { copy(startOptions = options) }
@@ -242,6 +245,12 @@ class PrepareViewModel @Inject constructor(
 
     fun onIntent(intent: PrepareIntent) {
         when (intent) {
+            is PrepareIntent.AddFiles -> addObjects { project, x, y ->
+                runCatching { intent.uris.map { imports.import(it).getOrThrow() } }
+                    .fold({ paths -> projects.addFiles(project, paths, x, y) }, { Result.failure(it) })
+            }
+            is PrepareIntent.AddShape -> addObjects { project, x, y -> projects.addShape(project, intent.shape, NEW_SHAPE_MM, x, y) }
+            is PrepareIntent.SetDarkBuildArea -> viewModelScope.launch { settings.saveDarkBuildArea(intent.dark) }
             PrepareIntent.Slice -> startSlice()
             PrepareIntent.SliceAll -> sliceAllPlates()
             is PrepareIntent.MoveWipeTower -> {
@@ -273,9 +282,10 @@ class PrepareViewModel @Inject constructor(
             is PrepareIntent.SelectFilament -> changePreset(PresetChange.Filament(intent.slot, intent.filament))
             is PrepareIntent.ResolveUnsaved -> resolveUnsaved(intent.choice)
             PrepareIntent.Leave -> {
-                // The plate's edits are lost on leaving (projects aren't saved yet); settings changes can be kept.
-                val prompt = _state.value.let { LeavePrompt(it.changedSettings, it.plateEdited) }
-                if (prompt.settingsChanges > 0 || prompt.plateChanged) {
+                // The plate's edits and its slice are lost on leaving (projects aren't saved yet);
+                // settings changes can be kept.
+                val prompt = _state.value.let { LeavePrompt(it.changedSettings, it.plateEdited, it.leftSlice()) }
+                if (prompt.settingsChanges > 0 || prompt.plateChanged || prompt.slice != null) {
                     _state.update { it.copy(leaving = prompt) }
                 } else {
                     viewModelScope.launch { _events.send(PrepareEvent.Left) }
@@ -499,22 +509,38 @@ class PrepareViewModel @Inject constructor(
             _state.update { it.copy(loading = false, error = "No model to open") }
             return
         }
+        if (modelPath == NEW_PLATE) {
+            projects.createEmpty(EMPTY_PLATE_NAME).fold(
+                { project ->
+                    _state.update { it.copy(loading = false, project = project) }
+                    plateTools.plates(project.id).onSuccess(::showPlates)
+                    projects.history(project.id, HistoryAction.RECORD).onSuccess(::showHistory)
+                },
+                { error -> _state.update { it.copy(loading = false, error = error.message ?: "Could not start an empty plate") } },
+            )
+            return
+        }
         val bed = _state.value.bed ?: DEFAULT_BED
         // A project built in the engine (a calibration test) comes placed as it was built.
         val built = opened.take(modelPath)
+        // Several files at once (a download's models): on one plate, arranged.
+        val paths = modelPath.split(PATH_SEPARATOR).filter { it.isNotBlank() }
+        val several = built == null && paths.size > 1
         val loaded = when {
             built != null -> Result.success(built)
             opened.isOffered(modelPath) -> Result.failure(IllegalStateException("The test is no longer loaded: start it again"))
+            several -> projects.loadAll(paths)
             else -> projects.load(modelPath)
         }
         loaded.fold(
             { project ->
                 // A project keeps its places, as the desktop opens one; a model goes in the middle.
-                if (built == null && !modelPath.endsWith(".3mf", ignoreCase = true)) {
+                if (built == null && (several || !modelPath.endsWith(".3mf", ignoreCase = true))) {
                     val (x, y) = bed.center
                     projects.centerOn(project.id, x, y)
                 }
                 _state.update { it.copy(loading = false, project = project) }
+                if (several) onIntent(PrepareIntent.Arrange)
                 // A desktop 3MF brings its plates.
                 plateTools.plates(project.id).onSuccess(::showPlates)
                 // The first step of the history: as opened.
@@ -605,6 +631,37 @@ class PrepareViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Adds objects (files, a shape) in the middle of the bed with [add], then
+     * selects the last one; among others, they're arranged so nothing overlaps.
+     */
+    private fun addObjects(add: suspend (ProjectId, Double, Double) -> Result<List<ModelObjectInfo>>) {
+        val start = _state.value
+        val project = start.project ?: return
+        if (!start.plateEditable) return
+        val (x, y) = (start.bed ?: DEFAULT_BED).center
+        _state.update { it.copy(plateTask = PlateTask.ADD, plateNotice = null) }
+        viewModelScope.launch {
+            add(project.id, x, y).onSuccess { objects ->
+                val crowded = project.objects.isNotEmpty()
+                _state.update {
+                    it.copy(
+                        plateTask = null,
+                        project = it.project?.copy(objects = objects),
+                        selection = objects.lastIndex.takeIf { last -> last >= 0 }?.let { last -> InstanceRef(last, 0) },
+                        group = emptyList(),
+                        plateRevision = it.plateRevision + 1,
+                    )
+                }
+                dropStaleResult()
+                loadTransform()
+                if (crowded) onIntent(PrepareIntent.Arrange) else recordHistory()
+            }.onFailure { error ->
+                _state.update { it.copy(plateTask = null, plateNotice = PlateNotice.Failed(error.message ?: error.javaClass.simpleName)) }
+            }
+        }
+    }
+
     /** Reads the selected instance's transform for the object panel (none without a selection). */
     private fun loadTransform() {
         transformJob?.cancel()
@@ -652,7 +709,7 @@ class PrepareViewModel @Inject constructor(
         PlateTask.ARRANGE_ALL -> PlateNotice.ArrangedAll(
             update.objects.flatMap { o -> (0 until o.instances).map(o::plateOf) }.distinct().size,
         ).takeIf { update.notPlaced == 0 } ?: PlateNotice.NotPlaced(update.notPlaced)
-        PlateTask.ORIENT, PlateTask.DELETE, PlateTask.PLATES, PlateTask.ALIGN -> null
+        PlateTask.ORIENT, PlateTask.DELETE, PlateTask.PLATES, PlateTask.ALIGN, PlateTask.ADD -> null
     }
 
     private fun List<ModelObjectInfo>.holds(ref: InstanceRef): Boolean =
@@ -1175,6 +1232,19 @@ class PrepareViewModel @Inject constructor(
 
     companion object {
         /** When no printer is chosen: a generic 220 x 220 mm bed, like the engine defaults' slice. */
+        /** An empty plate's name, until it's saved. */
+        const val EMPTY_PLATE_NAME = "Untitled"
+
+        /** A new shape's size across, mm. */
+        const val NEW_SHAPE_MM = 20.0
+
         val DEFAULT_BED = BedShape(listOf(0.0 to 0.0, 220.0 to 0.0, 220.0 to 220.0, 0.0 to 220.0), 250.0)
     }
+}
+
+/** The slice leaving would lose: one running, or a finished one on any plate. */
+private fun PrepareUiState.leftSlice(): LeftSlice? = when {
+    slice is SliceUiState.Running || slicingAll != null -> LeftSlice.RUNNING
+    slice is SliceUiState.Done || slicedPlates.isNotEmpty() -> LeftSlice.DONE
+    else -> null
 }

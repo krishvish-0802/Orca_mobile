@@ -101,7 +101,26 @@ target_link_libraries(libslic3r PRIVATE nanosvg)
 # libvgcode: the G-code preview renderer, in its OpenGL ES 3.0 flavour (it loads
 # GL entry points at run time with its bundled glad loader).
 set(SLIC3R_OPENGL_ES ON)
-add_subdirectory("${ORCA_SOURCE_DIR}/src/libvgcode" "${CMAKE_BINARY_DIR}/src/libvgcode")
+# Built from a patched copy: native/patches/libvgcode-mobile-gpu.patch makes its toolpath
+# drawing fit phone GPUs (segments drawn in batches, and the walls-only set drawn while the
+# camera moves). The copy is remade from the submodule at every configure; its public headers
+# are unchanged, so the rest of the build includes them from the submodule as before.
+set(ORCA_LIBVGCODE_PATCH "${CMAKE_CURRENT_LIST_DIR}/../patches/libvgcode-mobile-gpu.patch")
+set(ORCA_LIBVGCODE_DIR "${CMAKE_BINARY_DIR}/libvgcode-patched")
+find_program(ORCA_PATCH_EXECUTABLE patch REQUIRED)
+file(REMOVE_RECURSE "${ORCA_LIBVGCODE_DIR}")
+file(COPY "${ORCA_SOURCE_DIR}/src/libvgcode/" DESTINATION "${ORCA_LIBVGCODE_DIR}")
+execute_process(
+    COMMAND "${ORCA_PATCH_EXECUTABLE}" -p1 --forward --batch -d "${ORCA_LIBVGCODE_DIR}" -i "${ORCA_LIBVGCODE_PATCH}"
+    RESULT_VARIABLE ORCA_LIBVGCODE_PATCH_RESULT
+    OUTPUT_VARIABLE ORCA_LIBVGCODE_PATCH_OUTPUT
+    ERROR_VARIABLE ORCA_LIBVGCODE_PATCH_OUTPUT)
+if (NOT ORCA_LIBVGCODE_PATCH_RESULT EQUAL 0)
+    message(FATAL_ERROR "libvgcode-mobile-gpu.patch no longer applies to the pinned OrcaSlicer; "
+                        "update it for the new submodule.\n${ORCA_LIBVGCODE_PATCH_OUTPUT}")
+endif ()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ORCA_LIBVGCODE_PATCH}")
+add_subdirectory("${ORCA_LIBVGCODE_DIR}" "${CMAKE_BINARY_DIR}/src/libvgcode")
 # glad finds GLES entry points through eglGetProcAddress. Upstream ships no
 # glad/egl.h, so use the platform's <EGL/egl.h> (the NDK has it) and libEGL.
 target_compile_definitions(libvgcode PRIVATE GLAD_GLES2_USE_SYSTEM_EGL=1)

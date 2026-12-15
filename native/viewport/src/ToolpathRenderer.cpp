@@ -63,6 +63,14 @@ bool ToolpathRenderer::ensure_initialized()
     m_viewer = std::make_unique<libvgcode::Viewer>();
     try {
         m_viewer->init(reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+        // A second, lighter set of the toolpaths, drawn as lines while the camera moves:
+        // everything but the infill under the skins, which can't be seen from outside the print,
+        // and every layer whole at the ends of the shown range, where it's cut open.
+        m_viewer->set_reduced_detail_mode(libvgcode::EReducedDetailMode::ShellOnly);
+        // The desktop's look outside its realistic view: no glossy highlight. Gloss cuts every
+        // extrusion at its joints in the fragment shader, which then runs for every layer hidden
+        // behind the visible one, many per pixel on a big print.
+        m_viewer->set_gloss(false);
         m_initialized = true;
     } catch (const std::exception& e) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Toolpath renderer setup failed: %s", e.what());
@@ -108,6 +116,12 @@ void ToolpathRenderer::set_coloring(ToolpathColoring coloring)
 {
     if (m_viewer)
         m_viewer->set_view_type(to_view_type(coloring));
+}
+
+void ToolpathRenderer::set_reduced_detail(bool reduced)
+{
+    if (m_viewer && m_viewer->is_reduced_detail() != reduced)
+        m_viewer->set_reduced_detail(reduced);
 }
 
 std::array<Eigen::Vector3f, 2> ToolpathRenderer::bounds() const

@@ -56,8 +56,13 @@ dependencies {
     implementation(project(":feature:setup"))
     implementation(project(":feature:devices"))
     implementation(project(":feature:calibration"))
+    implementation(project(":feature:discover"))
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
+    // Installs the libraries' baseline profiles (Compose's above all) on a sideloaded APK, so the
+    // UI runs compiled ahead of time instead of interpreted while the JIT warms up.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
 }

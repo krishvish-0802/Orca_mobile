@@ -18,6 +18,14 @@ internal object NativeViewport {
     /** [outline] is x0, y0, x1, y1, ... in mm. */
     @JvmStatic external fun nativeSetBed(handle: Long, outline: FloatArray, maxHeight: Float)
 
+    @JvmStatic external fun nativeSetDark(handle: Long, dark: Boolean)
+
+    /** The part of the view not covered by menus, px (all zero: the whole view): the scene centres in it. */
+    @JvmStatic external fun nativeSetFocus(handle: Long, left: Float, top: Float, right: Float, bottom: Float)
+
+    /** The showcase (the parts printing up, the camera turning) on or off; on again, it starts over. */
+    @JvmStatic external fun nativeSetShowcase(handle: Long, on: Boolean)
+
     @JvmStatic external fun nativeShowProject(handle: Long, projectHandle: Long)
 
     @JvmStatic external fun nativeClearMesh(handle: Long)
@@ -33,6 +41,9 @@ internal object NativeViewport {
 
     /** Raises or lowers the highlighted volume by a vertical drag between two screen points. */
     @JvmStatic external fun nativeLiftVolume(handle: Long, projectHandle: Long, x0: Float, y0: Float, x1: Float, y1: Float): Boolean
+
+    /** Raises (negative: lowers) the highlighted volume by [dz] mm. */
+    @JvmStatic external fun nativeLiftVolumeBy(handle: Long, projectHandle: Long, dz: Float): Boolean
 
     /** Turns the highlighted volume about a world axis (0 X, 1 Y, 2 Z). */
     @JvmStatic external fun nativeRotateVolumeAxis(handle: Long, projectHandle: Long, axis: Int, radians: Float): Boolean
@@ -145,6 +156,10 @@ internal object NativeViewport {
         handle: Long, project: Long, objectIndex: Int, instanceIndex: Int, volume: Int, radians: Float,
     ): Boolean
 
+    @JvmStatic external fun nativeEmbossStretch(
+        handle: Long, project: Long, objectIndex: Int, instanceIndex: Int, volume: Int, factor: Float,
+    ): Boolean
+
     /** Where a screen point meets the bed, {x, y} mm, or null. */
     @JvmStatic external fun nativeBedPoint(handle: Long, x: Float, y: Float): FloatArray?
 
@@ -186,6 +201,9 @@ internal object NativeViewport {
     @JvmStatic external fun nativeOrbit(handle: Long, dx: Float, dy: Float)
 
     @JvmStatic external fun nativePan(handle: Long, dx: Float, dy: Float)
+
+    /** Whether a gesture is moving the camera: toolpaths are drawn lighter meanwhile. */
+    @JvmStatic external fun nativeSetCameraMoving(handle: Long, moving: Boolean)
 
     @JvmStatic external fun nativeZoom(handle: Long, factor: Float, focusX: Float, focusY: Float)
 

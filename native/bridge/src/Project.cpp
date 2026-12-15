@@ -166,6 +166,64 @@ std::unique_ptr<Project> Project::load(const std::string& path)
     return project;
 }
 
+std::unique_ptr<Project> Project::load_all(const std::vector<std::string>& paths)
+{
+    using Slic3r::LoadStrategy;
+    if (paths.empty())
+        throw std::runtime_error("No files to open");
+    std::unique_ptr<Project> project = load(paths.front());
+    Impl& impl = *project->m_impl;
+    const std::size_t plate = impl.current_plate;
+    for (std::size_t i = 1; i < paths.size(); ++i) {
+        Slic3r::Model added = Slic3r::Model::read_from_file(paths[i], nullptr, nullptr, LoadStrategy::AddDefaultInstances | LoadStrategy::LoadModel);
+        if (added.objects.empty())
+            throw std::runtime_error("The file contains no printable objects: " + paths[i]);
+        for (const Slic3r::ModelObject* object : added.objects) {
+            Slic3r::ModelObject* copy = impl.model.add_object(*object);
+            center_origin(*copy);
+            copy->ensure_on_bed();
+            for (const Slic3r::ModelInstance* instance : copy->instances)
+                impl.plate_by_instance[instance->id().id] = plate;
+        }
+    }
+    return project;
+}
+
+std::unique_ptr<Project> Project::empty(const std::string& name)
+{
+    std::unique_ptr<Project> project(new Project());
+    project->m_impl->source_path = name;
+    return project;
+}
+
+void Project::add_files(const std::vector<std::string>& paths, double x, double y)
+{
+    using Slic3r::LoadStrategy;
+    // Read first, outside the lock: nothing is added unless every file reads.
+    std::vector<Slic3r::Model> models;
+    for (const std::string& path : paths) {
+        Slic3r::Model added = Slic3r::Model::read_from_file(path, nullptr, nullptr, LoadStrategy::AddDefaultInstances | LoadStrategy::LoadModel);
+        if (added.objects.empty())
+            throw std::runtime_error("The file contains no printable objects: " + path);
+        models.push_back(std::move(added));
+    }
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    Impl& impl = *m_impl;
+    for (const Slic3r::Model& added : models) {
+        for (const Slic3r::ModelObject* object : added.objects) {
+            Slic3r::ModelObject* copy = impl.model.add_object(*object);
+            center_origin(*copy);
+            for (Slic3r::ModelInstance* instance : copy->instances) {
+                const Slic3r::Vec3d at = instance->get_offset();
+                instance->set_offset(Slic3r::Vec3d(x, y, at.z()));
+                impl.plate_by_instance[instance->id().id] = impl.current_plate;
+            }
+            copy->ensure_on_bed();
+            copy->invalidate_bounding_box();
+        }
+    }
+}
+
 std::unique_ptr<Project> Project::adopt(Slic3r::Model&& model, const std::string& name, const std::vector<int>& plates)
 {
     if (model.objects.empty())

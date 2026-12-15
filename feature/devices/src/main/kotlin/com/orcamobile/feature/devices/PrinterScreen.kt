@@ -1,19 +1,25 @@
 package com.orcamobile.feature.devices
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,31 +29,32 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -55,13 +62,24 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.CenteredTabs
+import com.orcamobile.core.designsystem.component.FilledTonalButton
+import com.orcamobile.core.designsystem.component.FitColumn
 import com.orcamobile.core.designsystem.component.ListGroup
 import com.orcamobile.core.designsystem.component.ListRow
+import com.orcamobile.core.designsystem.component.OutlinedButton
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.Switch
+import com.orcamobile.core.designsystem.component.TextButton
+import com.orcamobile.core.designsystem.component.groupItemShape
 import com.orcamobile.core.designsystem.component.rememberAskForNotifications
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.glass
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.FanKind
 import com.orcamobile.core.model.Heater
@@ -86,10 +104,11 @@ fun PrinterRoute(onBack: () -> Unit, onEdit: (String) -> Unit, viewModel: Printe
 fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBack: () -> Unit, onEdit: (String) -> Unit) {
     val printer = state.printer
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            GlassTopBar(
                 title = {
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(printer?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         state.status?.let { Text(statusText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -105,52 +124,120 @@ fun PrinterScreen(state: PrinterUiState, onIntent: (PrinterIntent) -> Unit, onBa
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            state.problem?.let { problem ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(problem, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onIntent(PrinterIntent.DismissProblem) }) { Text(stringResource(R.string.devices_ok)) }
+        // Tabs instead of one long page: the print, the controls, the files, the console.
+        val status = state.status
+        val abilities = state.abilities
+        val tabs = buildList {
+            add(PrinterTab.PRINT)
+            if (status != null) {
+                val controls = abilities.fans.isNotEmpty() || abilities.speed != null || abilities.light || abilities.home || abilities.jog
+                if (status.heaters.isNotEmpty() || controls || status.filamentSlots.isNotEmpty()) add(PrinterTab.CONTROL)
+                if (abilities.files || abilities.history) add(PrinterTab.FILES)
+                if (abilities.console) add(PrinterTab.CONSOLE)
+            }
+        }
+        var chosen by rememberSaveable { mutableStateOf(PrinterTab.PRINT) }
+        val tab = chosen.takeIf { it in tabs } ?: PrinterTab.PRINT
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.problem?.let { problem ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(problem, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onIntent(PrinterIntent.DismissProblem) }) { Text(stringResource(R.string.devices_ok)) }
+                        }
+                    }
+                }
+                (status?.link as? PrinterLink.Offline)?.let { offline ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                        Text(
+                            offline.reason ?: stringResource(R.string.devices_offline_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        )
+                    }
+                }
+                status?.message?.let { message ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                        Text(message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().padding(12.dp))
                     }
                 }
             }
-            val status = state.status
-            if (status == null) {
-                Text(stringResource(R.string.devices_upload_only_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                return@Column
+            if (tabs.size > 1) {
+                CenteredTabs(
+                    titles = tabs.map { stringResource(it.label) },
+                    selected = tabs.indexOf(tab),
+                    onSelect = { chosen = tabs[it] },
+                )
             }
-            (status.link as? PrinterLink.Offline)?.let { offline ->
-                StatusCard(title = stringResource(R.string.devices_offline)) {
-                    Text(offline.reason ?: stringResource(R.string.devices_offline_body), style = MaterialTheme.typography.bodySmall)
+            // The files and the print history can run to hundreds of rows: a lazy list, which lays
+            // out and draws only the rows on screen (so a fling and the stretch at its ends stay smooth).
+            if (status != null && tab == PrinterTab.FILES) {
+                FilesTab(
+                    files = state.files.takeIf { abilities.files },
+                    history = state.history.takeIf { abilities.history },
+                    onIntent = onIntent,
+                    canPrint = !status.machine.active && status.link == PrinterLink.Online,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            } else FitColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                if (status == null) {
+                    Text(stringResource(R.string.devices_upload_only_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    return@FitColumn
                 }
-            }
-            status.message?.let { message ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                    Text(message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().padding(12.dp))
+                val online = status.link == PrinterLink.Online
+                when (tab) {
+                    PrinterTab.PRINT -> {
+                        if (abilities.camera) {
+                            CameraCard(
+                                camera = state.camera,
+                                enabled = online,
+                                // The chamber light by the picture, to see what's printing.
+                                light = if (abilities.light) status.lightOn == true else null,
+                                onLight = { onIntent(PrinterIntent.SetLight(it)) },
+                                onToggle = { onIntent(PrinterIntent.ToggleCamera) },
+                            )
+                        }
+                        JobCard(status, abilities, state.watching, onIntent)
+                        listOfNotNull(status.model, status.firmware?.let { stringResource(R.string.devices_firmware, it) }).takeIf { it.isNotEmpty() }?.let {
+                            Text(
+                                it.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                    }
+                    PrinterTab.CONTROL -> {
+                        if (status.heaters.isNotEmpty()) TemperatureCard(status.heaters, abilities.heaters, onIntent)
+                        if (abilities.fans.isNotEmpty() || abilities.speed != null || abilities.light || abilities.home || abilities.jog) {
+                            ControlsCard(status, abilities, onIntent)
+                        }
+                        if (status.filamentSlots.isNotEmpty()) FilamentCard(status)
+                    }
+                    PrinterTab.FILES -> Unit // FilesTab, above
+                    PrinterTab.CONSOLE -> ConsoleCard(state.console, abilities.consoleOutput, enabled = online, onIntent)
                 }
-            }
-            if (state.abilities.camera) CameraCard(state.camera, enabled = status.link == PrinterLink.Online) { onIntent(PrinterIntent.ToggleCamera) }
-            JobCard(status, state.abilities, state.watching, onIntent)
-            if (status.heaters.isNotEmpty()) TemperatureCard(status.heaters, state.abilities.heaters, onIntent)
-            if (state.abilities.fans.isNotEmpty() || state.abilities.speed != null || state.abilities.light || state.abilities.home || state.abilities.jog) {
-                ControlsCard(status, state.abilities, onIntent)
-            }
-            if (status.filamentSlots.isNotEmpty()) FilamentCard(status)
-            if (state.abilities.files) FilesCard(state.files, onIntent, canPrint = !status.machine.active && status.link == PrinterLink.Online)
-            if (state.abilities.history) HistoryCard(state.history) { onIntent(PrinterIntent.LoadHistory) }
-            if (state.abilities.console) ConsoleCard(state.console, state.abilities.consoleOutput, enabled = status.link == PrinterLink.Online, onIntent)
-            listOfNotNull(status.model, status.firmware?.let { stringResource(R.string.devices_firmware, it) }).takeIf { it.isNotEmpty() }?.let {
-                Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
+/** The printer page's tabs. */
+private enum class PrinterTab(@StringRes val label: Int) {
+    PRINT(R.string.devices_tab_print),
+    CONTROL(R.string.devices_tab_control),
+    FILES(R.string.devices_tab_files),
+    CONSOLE(R.string.devices_tab_console),
+}
+
+/**
+ * The printer's camera: shown on request, its picture fading out at its edges
+ * into the card (no frame), with the chamber light's switch beside the
+ * button that hides it. [light]: whether the light is on (null: no light).
+ */
 @Composable
-private fun CameraCard(camera: CameraUi, enabled: Boolean, onToggle: () -> Unit) {
+private fun CameraCard(camera: CameraUi, enabled: Boolean, light: Boolean?, onLight: (Boolean) -> Unit, onToggle: () -> Unit) {
     StatusCard(title = stringResource(R.string.devices_camera)) {
         when (camera) {
             CameraUi.Off -> OutlinedButton(onClick = onToggle, enabled = enabled) { Text(stringResource(R.string.devices_camera_show)) }
@@ -161,17 +248,51 @@ private fun CameraCard(camera: CameraUi, enabled: Boolean, onToggle: () -> Unit)
             }
             is CameraUi.Showing -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, MaterialTheme.shapes.medium),
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .featheredEdges(CAMERA_FEATHER)
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     val frame = camera.frame
                     if (frame == null) CircularProgressIndicator() else Image(frame, contentDescription = stringResource(R.string.devices_camera), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                 }
-                TextButton(onClick = onToggle) { Text(stringResource(R.string.devices_camera_hide)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggle) { Text(stringResource(R.string.devices_camera_hide)) }
+                    Spacer(Modifier.weight(1f))
+                    if (light != null) {
+                        Text(stringResource(R.string.devices_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 10.dp))
+                        Switch(checked = light, onCheckedChange = onLight, enabled = enabled)
+                    }
+                }
             }
         }
     }
 }
+
+/**
+ * Fades what's drawn out to transparent over [feather] at every edge, so a
+ * picture melts into what's around it instead of ending on a hard line.
+ */
+private fun Modifier.featheredEdges(feather: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val across = (feather.toPx() / size.width).coerceIn(0f, 0.5f)
+        val down = (feather.toPx() / size.height).coerceIn(0f, 0.5f)
+        drawRect(
+            Brush.horizontalGradient(0f to Color.Transparent, across to Color.Black, 1f - across to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, down to Color.Black, 1f - down to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+/** How far the camera's picture fades out at its edges. */
+private val CAMERA_FEATHER = 28.dp
 
 @Composable
 private fun JobCard(status: PrinterState, abilities: PrinterAbilities, watching: Boolean, onIntent: (PrinterIntent) -> Unit) {
@@ -396,7 +517,7 @@ private fun FilamentCard(status: PrinterState) {
         status.filamentSlots.forEach { slot ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val colour = slot.colour?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Color.Gray
-                Box(Modifier.size(20.dp).background(if (slot.loaded) colour else Color.Transparent, CircleShape))
+                Box(Modifier.size(20.dp).background(if (slot.loaded) colour else Color.Transparent, OctagonShape))
                 Text(
                     stringResource(R.string.devices_slot, slot.index + 1) + " · " +
                         (if (slot.loaded) listOfNotNull(slot.type, slot.name).joinToString(" ").ifBlank { stringResource(R.string.devices_slot_loaded) } else stringResource(R.string.devices_slot_empty)),
@@ -408,24 +529,69 @@ private fun FilamentCard(status: PrinterState) {
     }
 }
 
+/**
+ * The Files tab: the files on the printer (a tap prints or deletes one) and
+ * the recent prints, each a titled run of rows on glass, laid out lazily.
+ * Null: the printer doesn't offer that list.
+ */
 @Composable
-private fun FilesCard(files: ListUi<PrinterFile>, onIntent: (PrinterIntent) -> Unit, canPrint: Boolean) {
+private fun FilesTab(
+    files: ListUi<PrinterFile>?,
+    history: ListUi<PrintRecord>?,
+    onIntent: (PrinterIntent) -> Unit,
+    canPrint: Boolean,
+    modifier: Modifier = Modifier,
+) {
     var chosen by remember { mutableStateOf<PrinterFile?>(null) }
-    StatusCard(title = stringResource(R.string.devices_files)) {
-        when (files) {
-            ListUi.NotLoaded -> OutlinedButton(onClick = { onIntent(PrinterIntent.LoadFiles) }) { Text(stringResource(R.string.devices_files_show)) }
-            ListUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            is ListUi.Failed -> Text(files.message, color = MaterialTheme.colorScheme.error)
-            is ListUi.Loaded -> if (files.items.isEmpty()) {
-                Text(stringResource(R.string.devices_files_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                ListGroup(items = files.items.filterNot { it.isFolder }) { file ->
-                    ListRow(
-                        title = file.name,
-                        supporting = file.sizeBytes?.let { "%.1f MB".format(it / 1_048_576.0) },
-                        onClick = { chosen = file },
-                    )
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val finished = stringResource(R.string.devices_finished)
+    val cancelled = stringResource(R.string.devices_cancelled)
+    val failed = stringResource(R.string.devices_error)
+    LazyColumn(
+        modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (files != null) {
+            listSection(
+                key = "files",
+                title = { stringResource(R.string.devices_files) },
+                list = files,
+                rows = { loaded -> loaded.filterNot { it.isFolder } },
+                rowKey = { index, file -> "file:$index:${file.name}" },
+                empty = { stringResource(R.string.devices_files_none) },
+                show = { stringResource(R.string.devices_files_show) },
+                onLoad = { onIntent(PrinterIntent.LoadFiles) },
+            ) { file ->
+                ListRow(
+                    title = file.name,
+                    supporting = file.sizeBytes?.let { "%.1f MB".format(it / 1_048_576.0) },
+                    onClick = { chosen = file },
+                )
+            }
+        }
+        if (history != null) {
+            if (files != null) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
+            listSection(
+                key = "history",
+                title = { stringResource(R.string.devices_history) },
+                list = history,
+                rows = { it },
+                rowKey = { index, record -> "print:$index:${record.fileName}" },
+                empty = { stringResource(R.string.devices_history_none) },
+                show = { stringResource(R.string.devices_history_show) },
+                onLoad = { onIntent(PrinterIntent.LoadHistory) },
+            ) { record ->
+                val outcome = when (record.outcome) {
+                    MachineState.FINISHED -> finished
+                    MachineState.CANCELLED -> cancelled
+                    MachineState.ERROR -> record.reason ?: failed
+                    else -> ""
                 }
+                ListRow(
+                    title = record.fileName,
+                    supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
+                )
             }
         }
     }
@@ -449,28 +615,41 @@ private fun FilesCard(files: ListUi<PrinterFile>, onIntent: (PrinterIntent) -> U
     }
 }
 
-@Composable
-private fun HistoryCard(history: ListUi<PrintRecord>, onLoad: () -> Unit) {
-    StatusCard(title = stringResource(R.string.devices_history)) {
-        when (history) {
-            ListUi.NotLoaded -> OutlinedButton(onClick = onLoad) { Text(stringResource(R.string.devices_history_show)) }
-            ListUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            is ListUi.Failed -> Text(history.message, color = MaterialTheme.colorScheme.error)
-            is ListUi.Loaded -> if (history.items.isEmpty()) {
-                Text(stringResource(R.string.devices_history_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+/**
+ * A titled list as lazy items: its title, then (as [list] stands) a button to
+ * load it, a progress bar, why it failed, a line saying it's empty, or its
+ * rows, each on its own piece of glass cut to sit as one group with the rest.
+ */
+private fun <T> LazyListScope.listSection(
+    key: String,
+    title: @Composable () -> String,
+    list: ListUi<T>,
+    rows: (List<T>) -> List<T>,
+    rowKey: (Int, T) -> Any,
+    empty: @Composable () -> String,
+    show: @Composable () -> String,
+    onLoad: () -> Unit,
+    row: @Composable (T) -> Unit,
+) {
+    item(key = "$key:title") {
+        Text(
+            title(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
+        )
+    }
+    when (list) {
+        ListUi.NotLoaded -> item(key = "$key:load") { OutlinedButton(onClick = onLoad) { Text(show()) } }
+        ListUi.Loading -> item(key = "$key:loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        is ListUi.Failed -> item(key = "$key:failed") { Text(list.message, color = MaterialTheme.colorScheme.error) }
+        is ListUi.Loaded -> {
+            val shown = rows(list.items)
+            if (shown.isEmpty()) {
+                item(key = "$key:empty") { Text(empty(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
-                val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
-                ListGroup(items = history.items) { record ->
-                    val outcome = when (record.outcome) {
-                        MachineState.FINISHED -> stringResource(R.string.devices_finished)
-                        MachineState.CANCELLED -> stringResource(R.string.devices_cancelled)
-                        MachineState.ERROR -> record.reason ?: stringResource(R.string.devices_error)
-                        else -> ""
-                    }
-                    ListRow(
-                        title = record.fileName,
-                        supporting = listOfNotNull(record.startedEpochSeconds?.let { format.format(Date(it * 1000)) }, outcome.ifBlank { null }).joinToString(" · "),
-                    )
+                itemsIndexed(shown, key = { index, item -> rowKey(index, item) }) { index, item ->
+                    Box(Modifier.fillMaxWidth().glass(groupItemShape(index, shown.size))) { row(item) }
                 }
             }
         }

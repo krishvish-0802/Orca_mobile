@@ -1,6 +1,7 @@
 package com.orcamobile.feature.devices
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,39 +9,44 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orcamobile.core.designsystem.component.PrimaryPillButton
 import com.orcamobile.core.designsystem.component.StatusCard
+import com.orcamobile.core.designsystem.component.TextButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.glass.GlassTopBar
+import com.orcamobile.core.designsystem.glass.LocalFloatingBarInset
+import com.orcamobile.core.designsystem.theme.rise
 import com.orcamobile.core.model.HeaterKind
 import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SendStatus
 
 @Composable
 fun PrintersRoute(
-    onBack: () -> Unit,
+    /** Null where Printers is a tab (nothing to go back to). */
+    onBack: (() -> Unit)?,
     onOpenPrinter: (String) -> Unit,
     onAddPrinter: () -> Unit,
     viewModel: PrintersViewModel = hiltViewModel(),
@@ -55,26 +61,31 @@ fun PrintersRoute(
 fun PrintersScreen(
     state: PrintersUiState,
     onIntent: (PrintersIntent) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenPrinter: (String) -> Unit,
     onAddPrinter: () -> Unit,
 ) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            GlassTopBar(
                 title = { Text(stringResource(R.string.devices_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.devices_back)) }
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.devices_back)) }
+                    }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            PrimaryPillButton(
+                text = stringResource(R.string.devices_add),
                 onClick = onAddPrinter,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.devices_add)) },
+                icon = Icons.Filled.Add,
+                modifier = Modifier.padding(bottom = LocalFloatingBarInset.current),
             )
         },
+        floatingActionButtonPosition = FabPosition.Center,
     ) { padding ->
         when {
             state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(padding))
@@ -86,14 +97,17 @@ fun PrintersScreen(
                 Text(stringResource(R.string.devices_empty_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp + LocalFloatingBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.sends.isNotEmpty()) {
                     item(key = "sends") { SendsCard(state.sends, onIntent) }
                 }
-                items(state.printers, key = { it.printer.id }) { card ->
-                    PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
+                itemsIndexed(state.printers, key = { _, card -> card.printer.id }) { index, card ->
+                    // Each rises in after the one before; added, removed or reordered, they glide.
+                    Box(Modifier.animateItem().rise(index)) {
+                        PrinterCardView(card, onOpen = { onOpenPrinter(card.printer.id) }, onSelect = { onIntent(PrintersIntent.Select(card.printer.id)) })
+                    }
                 }
             }
         }
@@ -102,7 +116,7 @@ fun PrintersScreen(
 
 @Composable
 private fun PrinterCardView(card: PrinterCard, onOpen: () -> Unit, onSelect: () -> Unit) {
-    Surface(onClick = onOpen, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(onClick = onOpen, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -174,6 +174,9 @@ sealed interface SettingsIntent {
     /** Back: asks first when settings of the presets were changed on this visit. */
     data object Leave : SettingsIntent
 
+    /** Shown again (a panel opened once more): reads the presets again if others were chosen meanwhile. */
+    data object Reopen : SettingsIntent
+
     /** The answer to [SettingsUiState.leaving]: keep the changes, or discard them all; null stays. */
     data class ConfirmLeave(val keep: Boolean?) : SettingsIntent
 }

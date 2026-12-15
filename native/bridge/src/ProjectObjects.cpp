@@ -212,6 +212,25 @@ ObjectMesh Project::object_mesh(std::size_t object_index) const
     return mesh;
 }
 
+void Project::add_shape(PrimitiveShape shape, double size_mm, double x, double y)
+{
+    if (!(size_mm > 0))
+        throw std::invalid_argument("A shape has a positive size");
+    // A slab is sized against its object; on its own, a flat square as wide as the size.
+    const Slic3r::BoundingBoxf3 around(Slic3r::Vec3d::Zero(), Slic3r::Vec3d(size_mm / 1.5, size_mm / 1.5, size_mm * 0.5));
+    Slic3r::TriangleMesh mesh = primitive_mesh(shape, size_mm, around);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    Impl& impl = *m_impl;
+    const std::string name = shape_name(shape);
+    Slic3r::ModelObject* object = impl.model.add_object(name.c_str(), "", std::move(mesh));
+    object->center_around_origin();
+    Slic3r::ModelInstance* instance = object->instances.empty() ? object->add_instance() : object->instances.front();
+    instance->set_offset(Slic3r::Vec3d(x, y, instance->get_offset().z()));
+    impl.plate_by_instance[instance->id().id] = impl.current_plate;
+    object->ensure_on_bed();
+    object->invalidate_bounding_box();
+}
+
 void Project::add_primitive(std::size_t object_index, VolumeKind kind, PrimitiveShape shape, double size_mm)
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);

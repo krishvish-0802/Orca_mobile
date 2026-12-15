@@ -14,7 +14,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,7 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orcamobile.core.designsystem.component.PrimaryPillButton
+import com.orcamobile.core.designsystem.component.Switch
 import com.orcamobile.core.designsystem.component.TonalPillButton
+import com.orcamobile.core.designsystem.glass.GlassSurface
+import com.orcamobile.core.designsystem.theme.OctagonShape
 import com.orcamobile.core.model.PaintBrush
 import com.orcamobile.core.model.PaintKind
 import com.orcamobile.core.model.PaintTool
@@ -52,7 +54,7 @@ internal fun PaintPanel(
 ) {
     val brush = state.paint ?: return
     val set: (PaintBrush) -> Unit = { onIntent(PrepareIntent.SetBrush(it)) }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    GlassSurface(shape = MaterialTheme.shapes.extraLarge, blur = false) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(R.string.prepare_paint_title, state.selectedObjectName.orEmpty()),
@@ -195,7 +197,7 @@ internal fun PaintPanel(
 private fun ColorDot(color: Color) {
     Surface(
         modifier = Modifier.padding(2.dp),
-        shape = androidx.compose.foundation.shape.CircleShape,
+        shape = OctagonShape,
         color = color,
     ) { androidx.compose.foundation.layout.Box(Modifier.padding(6.dp)) }
 }

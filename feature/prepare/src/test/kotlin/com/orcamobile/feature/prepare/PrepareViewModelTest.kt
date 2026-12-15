@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.orcamobile.core.domain.engine.ConfigOptionCatalog
 import com.orcamobile.core.domain.engine.PresetCatalog
 import com.orcamobile.core.domain.engine.SlicingEngine
+import com.orcamobile.core.domain.model.ModelImportRepository
 import com.orcamobile.core.domain.model.UserSettingsRepository
 import com.orcamobile.core.domain.model.WorkspaceRepository
 import com.orcamobile.core.domain.presets.PresetPicker
@@ -382,6 +383,9 @@ class PrepareViewModelTest {
             SaveProjectUseCase(projects, PlateConfigResolver(printSettings), documents),
             documents,
             printers,
+            object : ModelImportRepository {
+                override suspend fun import(uri: String): Result<String> = Result.success(uri)
+            },
         )
     }
 
@@ -1047,6 +1051,22 @@ class PrepareViewModelTest {
         vm.onIntent(PrepareIntent.ConfirmLeave(LeaveChoice.SAVE_PROJECT))
         assertEquals(PrepareEvent.Left, vm.events.first())
         assertEquals(2, projects.saves.size)
+    }
+
+    @Test
+    fun `leaving after slicing asks first, as the slice would be lost`() = kotlinx.coroutines.test.runTest {
+        val vm = viewModel(FakeProjects(Result.success(project)), FakeSettings(selection))
+        vm.onIntent(PrepareIntent.Slice)
+        assertIs<SliceUiState.Done>(vm.state.value.slice)
+
+        vm.onIntent(PrepareIntent.Leave)
+        assertEquals(LeavePrompt(settingsChanges = 0, plateChanged = false, slice = LeftSlice.DONE), vm.state.value.leaving)
+        // Stay, then leave.
+        vm.onIntent(PrepareIntent.ConfirmLeave(null))
+        assertNull(vm.state.value.leaving)
+        vm.onIntent(PrepareIntent.Leave)
+        vm.onIntent(PrepareIntent.ConfirmLeave(LeaveChoice.KEEP))
+        assertEquals(PrepareEvent.Left, vm.events.first())
     }
 
     @Test

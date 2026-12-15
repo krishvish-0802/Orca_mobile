@@ -3,13 +3,12 @@
     <string name="prepare_title">Prepare</string>
     <string name="prepare_back">Back</string>
     <string name="prepare_settings">Print settings</string>
+    <string name="prepare_settings_panel">Open the print settings</string>
     <string name="prepare_preset_vendor">Vendor</string>
     <string name="prepare_preset_printer">Printer</string>
     <string name="prepare_preset_process">Process</string>
     <string name="prepare_preset_filament">Filament</string>
     <string name="prepare_preset_none">Choose</string>
-    <string name="prepare_all_settings">All settings</string>
-    <string name="prepare_all_settings_changed">All settings · %1$d changed</string>
     <string name="prepare_search">Search</string>
 
     <!-- Plate tools -->
@@ -253,7 +252,7 @@
     <string name="prepare_paint_fuzzy_disabled">Fuzzy skin is disabled for this object, so painted fuzzy skin will not print.</string>
     <string name="prepare_paint_fuzzy_enable">Enable painted fuzzy skin for this object</string>
     <string name="prepare_paint_done">Done</string>
-    <string name="prepare_paint_gestures">One finger paints · two fingers turn and zoom</string>
+    <string name="prepare_paint_gestures">One finger paints · two fingers orbit and zoom</string>
     <string name="prepare_paint_hint_supports">Enforcers add support where you paint, blockers keep it away. They need Enable support on; with a manual support type, support goes only where you paint.</string>
     <string name="prepare_paint_hint_seam">Enforcers pull the seam onto what you paint, blockers keep it off.</string>
     <string name="prepare_paint_hint_fuzzy">The painted surface prints with a fuzzy, textured finish.</string>
@@ -262,7 +261,7 @@
     <string name="prepare_handle_rotate">Rotate</string>
     <string name="prepare_handle_scale">Scale</string>
     <string name="prepare_parts_hint">Tap a part or modifier here or on the plate to pick it.</string>
-    <string name="prepare_parts_hint_selected">On the plate: drag it to move it and twist two fingers to turn it. Choose Move, Rotate or Scale at the plate\'s left edge for handles on the right that raise it, turn it about X, Y or Z, or size it. Tap empty space to finish.</string>
+    <string name="prepare_parts_hint_selected">On the plate: drag it to move it. Choose Move, Rotate or Scale at the plate\'s left edge: Rotate and Scale bring a wheel along the plate\'s foot to turn it about X, Y or Z or size it. Tap empty space to finish.</string>
     <string name="prepare_kind_part">Part</string>
     <string name="prepare_kind_negative">Negative volume</string>
     <string name="prepare_kind_modifier">Modifier</string>
@@ -329,11 +328,6 @@
     </plurals>
     <string name="prepare_copies_fill">Fill the bed</string>
     <string name="prepare_copies_fill_hint">Adds as many copies as fit in the free space. Other objects stay where they are.</string>
-    <string name="prepare_settings_changed">%1$d settings changed from the presets</string>
-    <string name="prepare_slice_title">Slice</string>
-    <string name="prepare_slice_no_presets">No printer chosen: slicing with the engine defaults on a generic 220 mm bed. Choose a printer above.</string>
-    <string name="prepare_model_info">%1$d object(s), %2$d triangles</string>
-    <string name="prepare_slice_action">Slice plate</string>
     <string name="prepare_slice_cancel">Cancel</string>
     <string name="prepare_slice_canceled">Slicing canceled.</string>
     <string name="prepare_stats_time">Estimated print time: %1$d h %2$02d min</string>
@@ -373,7 +367,6 @@
     <string name="prepare_start_plate">Build plate</string>
     <string name="prepare_start_plate_textured">Textured Build Plate (Side A)</string>
     <string name="prepare_start_plate_smooth">Smooth Build Plate (Side B)</string>
-    <string name="prepare_selection_hint">%1$s selected · drag it to move, twist two fingers to turn it</string>
     <!-- Plates -->
     <string name="prepare_plate_add">Add plate</string>
     <string name="prepare_plate_settings">Plate settings</string>
@@ -430,8 +423,8 @@
     <string name="prepare_emboss_delete">Delete</string>
     <string name="prepare_emboss_surface">Wrap onto the surface</string>
     <string name="prepare_emboss_surface_hint">The letters follow a curved surface instead of standing flat on it.</string>
-    <string name="prepare_emboss_editing">Editing: changes apply to this text. Drag it to move it, twist two fingers to turn it, drag Size to scale it. Tap the surface to move it there.</string>
-    <string name="prepare_emboss_editing_gestures">Drag the text to move it · twist to turn it · Size handle scales it</string>
+    <string name="prepare_emboss_editing">Editing: changes apply to this text. Drag it to move it, turn the wheel to turn it, drag Size to scale it. Tap the surface to move it there.</string>
+    <string name="prepare_emboss_editing_gestures">Drag the text to move it · the wheel turns or sizes it</string>
     <string name="prepare_emboss_font_missing">This text\'s font (%1$s) is not on this phone: edits use %2$s.</string>
     <string name="prepare_paint_kind_modifier">Modifier</string>
     <string name="prepare_paint_modifier_which">Painted modifier</string>
@@ -520,10 +513,6 @@
     <string name="prepare_align_distribute_y">Space evenly ↕</string>
     <string name="prepare_align_hint">Left, centre and right line the objects up with the outermost of them, or with the plate\'s edge or middle. Space evenly keeps the outer two and spreads the rest between them.</string>
     <string name="prepare_align_hint_few">Long-press more objects to select them together; with three or more they can be spaced evenly.</string>
-    <plurals name="prepare_group_hint">
-        <item quantity="one">%d object selected · long-press another to add it</item>
-        <item quantity="other">%d objects selected · drag to move them, twist to turn them, long-press one to add or remove it</item>
-    </plurals>
     <string name="prepare_undo">Undo (two-finger tap)</string>
     <string name="prepare_redo">Redo (three-finger tap)</string>
     <string name="prepare_slice_message_error">Can\'t slice</string>
@@ -544,7 +533,10 @@
     <string name="prepare_leave_discard">Discard</string>
     <string name="prepare_leave_plate_title">Leave this plate?</string>
     <string name="prepare_leave_plate_body">The plate has changes that aren\'t saved (moves, turns, cuts, paint). Save the project to keep them, or they\'re lost when you leave.</string>
+    <string name="prepare_leave_sliced_body">The slice isn\'t kept: you\'d slice again to print or export it.</string>
+    <string name="prepare_leave_slicing_body">Slicing is still running. Leaving stops it.</string>
     <string name="prepare_leave_go">Leave without saving</string>
+    <string name="prepare_leave">Leave</string>
     <string name="prepare_leave_save_project">Save project</string>
     <string name="prepare_project_menu">Project</string>
     <string name="prepare_project_save">Save project</string>
@@ -559,4 +551,22 @@
     <string name="prepare_project_presets_use">Use them</string>
     <string name="prepare_project_presets_keep">Keep mine</string>
     <string name="prepare_leave_stay">Stay</string>
+    <string name="prepare_slice_short">Slice</string>
+    <string name="prepare_send">Send</string>
+    <string name="prepare_slice_no_presets_short">No printer chosen: the engine defaults are used</string>
+    <string name="prepare_slice_summary">%1$d h %2$02d min · %3$s g · %4$d layers</string>
+    <string name="prepare_slice_see_details">Tap for details</string>
+    <string name="prepare_slice_details_title">Slice details</string>
+    <plurals name="prepare_slice_checks">
+        <item quantity="one">%1$d thing to check · tap to see it</item>
+        <item quantity="other">%1$d things to check · tap to see them</item>
+    </plurals>
+    <string name="prepare_dark_build_area">Dark build area at night</string>
+    <string name="prepare_tool_add">Add</string>
+    <string name="prepare_tool_adding">Adding…</string>
+    <string name="prepare_add_title">Add to the plate</string>
+    <string name="prepare_add_from_phone">A model from your phone</string>
+    <string name="prepare_add_shape">Or a shape</string>
+    <string name="prepare_empty_body">Add a model from your phone (STL, 3MF, OBJ, STEP), or start from a shape.</string>
+    <string name="prepare_presets_title">Printer, process and filament</string>
 </resources>

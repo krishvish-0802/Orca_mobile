@@ -15,6 +15,9 @@ struct BedGeometry {
     std::vector<float> grid_lines;      // pairs of xyz points, inside the bed
     std::vector<float> floor_lines;     // pairs of xyz points, outside the bed
     std::vector<float> outline_lines;   // pairs of xyz points
+    // The sheet's edge: its sides, down to its thickness (lit triangles with normals).
+    std::vector<float> edge_positions;
+    std::vector<float> edge_normals;
     float min_x = 0, min_y = 0, max_x = 0, max_y = 0;
 };
 
