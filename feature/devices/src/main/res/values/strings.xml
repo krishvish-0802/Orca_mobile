@@ -170,13 +170,11 @@
 
     <!-- Time-lapse videos -->
     <string name="devices_timelapses">Timelapses</string>
-    <string name="devices_timelapses_none">No timelapses recorded</string>
+    <string name="devices_timelapses_none">No timelapses to download</string>
     <string name="devices_timelapses_show">Show timelapses</string>
     <string name="devices_timelapse_preparing">The printer is getting it ready…</string>
     <string name="devices_timelapse_downloading">Saving to the phone…</string>
     <string name="devices_timelapse_ready">Ready to save</string>
-    <string name="devices_timelapse_making">Timelapse being made</string>
-    <string name="devices_timelapse_failed">Timelapse failed on the printer</string>
     <string name="devices_timelapse_saved">Timelapse saved to Movies › OM Slicer</string>
     <string name="devices_timelapse_save">Save video</string>
     <string name="devices_timelapse_retry">Try again</string>

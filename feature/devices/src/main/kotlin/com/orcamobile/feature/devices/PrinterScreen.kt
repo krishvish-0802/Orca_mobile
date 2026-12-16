@@ -606,12 +606,14 @@ private fun FilesTab(
         }
         if (history != null && showTimelapses) {
             if (files != null) item(key = "timelapses:gap") { Spacer(Modifier.height(16.dp)) }
-            // The prints with a video, from the same history: one load shows both lists.
+            // The prints with a video to download, from the same history: one load shows both lists.
+            // Not the ones still being made, failed or deleted (the printer marks prints recorded
+            // without a time-lapse as failed ones too).
             listSection(
                 key = "timelapses",
                 title = { stringResource(R.string.devices_timelapses) },
                 list = history,
-                rows = { prints -> prints.filter { it.timelapse != null && it.timelapse?.state != TimelapseState.DELETED } },
+                rows = { prints -> prints.filter { it.timelapse?.state == TimelapseState.READY } },
                 rowKey = { index, record -> "timelapse:$index:${record.id}" },
                 empty = { stringResource(R.string.devices_timelapses_none) },
                 show = { stringResource(R.string.devices_timelapses_show) },
@@ -624,9 +626,7 @@ private fun FilesTab(
                         record.startedEpochSeconds?.let { format.format(Date(it * 1000)) },
                         timelapseNote(record.timelapse, save),
                     ).joinToString(" · "),
-                    trailing = if (record.timelapse?.state == TimelapseState.READY) {
-                        { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) }
-                    } else null,
+                    trailing = { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) },
                 )
             }
         }
@@ -682,13 +682,8 @@ private fun timelapseNote(timelapse: Timelapse?, save: TimelapseSave?): String? 
     save is TimelapseSave.Saved -> stringResource(R.string.devices_timelapse_saved)
     save is TimelapseSave.Preparing -> stringResource(R.string.devices_timelapse_preparing)
     save is TimelapseSave.Saving -> stringResource(R.string.devices_timelapse_downloading)
-    timelapse == null -> null
-    else -> when (timelapse.state) {
-        TimelapseState.READY -> stringResource(R.string.devices_timelapse_ready)
-        TimelapseState.MAKING -> stringResource(R.string.devices_timelapse_making)
-        TimelapseState.FAILED -> stringResource(R.string.devices_timelapse_failed)
-        TimelapseState.DELETED -> null
-    }
+    timelapse?.state == TimelapseState.READY -> stringResource(R.string.devices_timelapse_ready)
+    else -> null
 }
 
 /**
