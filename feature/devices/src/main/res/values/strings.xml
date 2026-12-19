@@ -81,6 +81,8 @@
     <string name="devices_slot_empty">Empty</string>
     <string name="devices_files">Files on the printer</string>
     <string name="devices_files_show">Show files</string>
+    <string name="devices_section_hide">Hide</string>
+    <string name="devices_section_retry">Try again</string>
     <string name="devices_files_none">No files.</string>
     <string name="devices_print">Print</string>
     <string name="devices_delete">Delete</string>
