@@ -1,8 +1,14 @@
 package com.orcamobile.feature.devices
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +32,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,14 +58,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -89,6 +102,8 @@ import com.orcamobile.core.model.PrintRecord
 import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import java.text.DateFormat
 import java.util.Date
 
@@ -197,6 +212,8 @@ fun PrinterScreen(
                 FilesTab(
                     files = state.files.takeIf { abilities.files },
                     history = state.history.takeIf { abilities.history },
+                    showTimelapses = abilities.timelapses,
+                    timelapses = state.timelapses,
                     onIntent = onIntent,
                     canPrint = !status.machine.active && status.link == PrinterLink.Online,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -559,11 +576,18 @@ private fun FilamentCard(status: PrinterState) {
 private fun FilesTab(
     files: ListUi<PrinterFile>?,
     history: ListUi<PrintRecord>?,
+    showTimelapses: Boolean,
+    timelapses: Map<String, TimelapseSave>,
     onIntent: (PrinterIntent) -> Unit,
     canPrint: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var chosen by remember { mutableStateOf<PrinterFile?>(null) }
+    // The sections open, by key: all shut at first, so the three fit without scrolling.
+    var open by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    fun toggle(key: String) {
+        open = if (key in open) open - key else open + key
+    }
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
     val finished = stringResource(R.string.devices_finished)
     val cancelled = stringResource(R.string.devices_cancelled)
@@ -576,6 +600,8 @@ private fun FilesTab(
         if (files != null) {
             listSection(
                 key = "files",
+                expanded = "files" in open,
+                onToggle = { toggle("files") },
                 title = { stringResource(R.string.devices_files) },
                 list = files,
                 rows = { loaded -> loaded.filterNot { it.isFolder } },
@@ -591,13 +617,43 @@ private fun FilesTab(
                 )
             }
         }
+        if (history != null && showTimelapses) {
+            if (files != null) item(key = "timelapses:gap") { Spacer(Modifier.height(16.dp)) }
+            // The prints with a video to download, from the same history: one load shows both lists.
+            // Not the ones still being made, failed or deleted (the printer marks prints recorded
+            // without a time-lapse as failed ones too).
+            listSection(
+                key = "timelapses",
+                expanded = "timelapses" in open,
+                onToggle = { toggle("timelapses") },
+                title = { stringResource(R.string.devices_timelapses) },
+                list = history,
+                rows = { prints -> prints.filter { it.timelapse?.state == TimelapseState.READY } },
+                rowKey = { index, record -> "timelapse:$index:${record.id}" },
+                empty = { stringResource(R.string.devices_timelapses_none) },
+                show = { stringResource(R.string.devices_timelapses_show) },
+                onLoad = { onIntent(PrinterIntent.LoadHistory) },
+            ) { record ->
+                val save = timelapses[record.id]
+                ListRow(
+                    title = record.fileName,
+                    supporting = listOfNotNull(
+                        record.startedEpochSeconds?.let { format.format(Date(it * 1000)) },
+                        timelapseNote(record.timelapse, save),
+                    ).joinToString(" · "),
+                    trailing = { TimelapseActions(save, onSave = { onIntent(PrinterIntent.SaveTimelapse(record)) }) },
+                )
+            }
+        }
         if (history != null) {
-            if (files != null) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
+            if (files != null || showTimelapses) item(key = "gap") { Spacer(Modifier.height(16.dp)) }
             listSection(
                 key = "history",
+                expanded = "history" in open,
+                onToggle = { toggle("history") },
                 title = { stringResource(R.string.devices_history) },
                 list = history,
-                rows = { it },
+                rows = { it.take(RECENT_PRINTS) },
                 rowKey = { index, record -> "print:$index:${record.fileName}" },
                 empty = { stringResource(R.string.devices_history_none) },
                 show = { stringResource(R.string.devices_history_show) },
@@ -636,13 +692,98 @@ private fun FilesTab(
     }
 }
 
+/** What a print's time-lapse is at, for its history row; null when there's nothing to say. */
+@Composable
+private fun timelapseNote(timelapse: Timelapse?, save: TimelapseSave?): String? = when {
+    save is TimelapseSave.Failed -> save.message
+    save is TimelapseSave.Saved -> stringResource(R.string.devices_timelapse_saved)
+    save is TimelapseSave.Preparing -> stringResource(R.string.devices_timelapse_preparing)
+    save is TimelapseSave.Saving -> stringResource(R.string.devices_timelapse_downloading)
+    timelapse?.state == TimelapseState.READY -> stringResource(R.string.devices_timelapse_ready)
+    else -> null
+}
+
 /**
- * A titled list as lazy items: its title, then (as [list] stands) a button to
- * load it, a progress bar, why it failed, a line saying it's empty, or its
- * rows, each on its own piece of glass cut to sit as one group with the rest.
+ * A print's time-lapse, to save to the phone's Movies; while saving, how far it is; once
+ * saved, to play or share.
+ */
+@Composable
+private fun TimelapseActions(save: TimelapseSave?, onSave: () -> Unit) {
+    val context = LocalContext.current
+    when (save) {
+        TimelapseSave.Preparing -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+        is TimelapseSave.Saving -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            val progress = save.progress
+            if (progress == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+        is TimelapseSave.Saved -> {
+            val video = Uri.parse(save.uri)
+            IconButton(onClick = { context.startVideo(Intent(Intent.ACTION_VIEW).setDataAndType(video, VIDEO_MP4)) }) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.devices_timelapse_play))
+            }
+            IconButton(onClick = {
+                // The app it goes to may read the video: the grant travels with it.
+                val send = Intent(Intent.ACTION_SEND).setType(VIDEO_MP4).putExtra(Intent.EXTRA_STREAM, video)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(null, video)
+                context.startVideo(Intent.createChooser(send, null))
+            }) {
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.devices_timelapse_share))
+            }
+        }
+        else -> TextButton(onClick = onSave) {
+            Text(stringResource(if (save is TimelapseSave.Failed) R.string.devices_timelapse_retry else R.string.devices_timelapse_save))
+        }
+    }
+}
+
+private const val VIDEO_MP4 = "video/mp4"
+
+/** A section's title, to open or shut it: its name, how many rows once loaded, and a turning chevron. */
+@Composable
+private fun SectionHeader(title: String, count: Int?, expanded: Boolean, action: String, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = action, role = Role.Button, onClick = onClick)
+            .padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        if (count != null) {
+            Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+        }
+        Icon(
+            Icons.Filled.KeyboardArrowDown,
+            contentDescription = action,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.rotate(turn),
+        )
+    }
+}
+
+/** Recent prints shown; the history goes further back, for the time-lapses. */
+private const val RECENT_PRINTS = 20
+
+private fun Context.startVideo(intent: Intent) {
+    runCatching { startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+}
+
+/**
+ * A titled list as lazy items, opened and shut from its title. Open: (as [list]
+ * stands) a progress bar, why it failed, a line saying it's empty, or its rows,
+ * each on its own piece of glass cut to sit as one group with the rest. Opening it
+ * loads it the first time; once loaded the title says how many rows it has.
  */
 private fun <T> LazyListScope.listSection(
     key: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     title: @Composable () -> String,
     list: ListUi<T>,
     rows: (List<T>) -> List<T>,
@@ -653,17 +794,29 @@ private fun <T> LazyListScope.listSection(
     row: @Composable (T) -> Unit,
 ) {
     item(key = "$key:title") {
-        Text(
-            title(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
+        val count = (list as? ListUi.Loaded)?.let { rows(it.items).size }
+        SectionHeader(
+            title = title(),
+            count = count,
+            expanded = expanded,
+            action = if (expanded) stringResource(R.string.devices_section_hide) else show(),
+            onClick = onToggle,
         )
     }
+    if (!expanded) return
     when (list) {
-        ListUi.NotLoaded -> item(key = "$key:load") { OutlinedButton(onClick = onLoad) { Text(show()) } }
+        // Opened and not loaded yet: loaded now, once.
+        ListUi.NotLoaded -> item(key = "$key:load") {
+            LaunchedEffect(Unit) { onLoad() }
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         ListUi.Loading -> item(key = "$key:loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        is ListUi.Failed -> item(key = "$key:failed") { Text(list.message, color = MaterialTheme.colorScheme.error) }
+        is ListUi.Failed -> item(key = "$key:failed") {
+            Column {
+                Text(list.message, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onLoad) { Text(stringResource(R.string.devices_section_retry)) }
+            }
+        }
         is ListUi.Loaded -> {
             val shown = rows(list.items)
             if (shown.isEmpty()) {

@@ -1,6 +1,8 @@
 package com.orcamobile.feature.devices
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.orcamobile.core.domain.printer.CameraFrames
 import com.orcamobile.core.domain.printer.CameraSource
 import com.orcamobile.core.domain.printer.FanControl
@@ -21,6 +23,8 @@ import com.orcamobile.core.domain.printer.PrinterRepository
 import com.orcamobile.core.domain.printer.PrinterSessions
 import com.orcamobile.core.domain.printer.SendQueue
 import com.orcamobile.core.domain.printer.TemperatureControl
+import com.orcamobile.core.domain.printer.TimelapseStore
+import com.orcamobile.core.domain.printer.TimelapseVideos
 import com.orcamobile.core.domain.printer.WatchedPrint
 import com.orcamobile.core.domain.usecase.TestPrintHostUseCase
 import com.orcamobile.core.model.CameraFeed
@@ -31,6 +35,7 @@ import com.orcamobile.core.model.PrintHostConfig
 import com.orcamobile.core.model.PrintHostInfo
 import com.orcamobile.core.model.PrintHostType
 import com.orcamobile.core.model.PrintJob
+import com.orcamobile.core.model.PrintRecord
 import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterReach
@@ -38,8 +43,11 @@ import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.QueuedSend
 import com.orcamobile.core.model.SavedPrinter
 import com.orcamobile.core.model.SendRequest
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -106,6 +114,11 @@ class DevicesViewModelsTest {
         }
         override val files: PrinterFiles? = null
         override val history: PrintHistory? = null
+
+        /** Readies a video at its path on the printer's web server. */
+        override val timelapses = object : TimelapseVideos {
+            override suspend fun downloadUrl(timelapse: Timelapse) = Result.success("http://192.168.1.40${timelapse.url}").also { calls += "export ${timelapse.url}" }
+        }
         override val console: GcodeConsole? = null
         var closed = false
         override fun close() {
@@ -152,16 +165,38 @@ class DevicesViewModelsTest {
 
     private val reach = FakeReach()
 
+    /** Saves nothing: says where it would have, or fails when told to. */
+    private class FakeTimelapses : TimelapseStore {
+        val saved = mutableListOf<Pair<String, String>>()
+        var fail = false
+        override suspend fun save(url: String, title: String, onProgress: (Float?) -> Unit): Result<String> {
+            onProgress(0.5f)
+            if (fail) return Result.failure(java.io.IOException("The printer answered the download with HTTP 404"))
+            saved += url to title
+            return Result.success("content://media/external/video/media/${saved.size}")
+        }
+    }
+
+    private val timelapses = FakeTimelapses()
+
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    /** The view models a test made: their work stops before Main goes, so none leaks into the next test. */
+    private val viewModels = mutableListOf<ViewModel>()
+
+    private fun <T : ViewModel> track(vm: T): T = vm.also { viewModels += it }
+
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        viewModels.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun `the list shows each printer's live status, and the one prints go to`() = runTest {
         val repository = Repository(listOf(centauri, klipper))
-        val vm = PrintersViewModel(repository, PrinterSessions(factory), queue, reach)
+        val vm = track(PrintersViewModel(repository, PrinterSessions(factory), queue, reach))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
         val cards = vm.state.first { !it.loading }.printers
@@ -187,7 +222,7 @@ class DevicesViewModelsTest {
 
     @Test
     fun `a printer's controls reach it, and what it refuses is shown`() = runTest {
-        val vm = PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach)
+        val vm = track(PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses))
         val state = vm.awaitPrinter()
         assertTrue(state.abilities.jobs)
         assertEquals(setOf(HeaterKind.NOZZLE, HeaterKind.BED), state.abilities.heaters)
@@ -212,6 +247,34 @@ class DevicesViewModelsTest {
     }
 
     @Test
+    fun `a print's timelapse is saved to the phone, named for the print, and a failure can be tried again`() = runTest {
+        val vm = track(PrinterViewModel(SavedStateHandle(mapOf(DEVICES_PRINTER_ARG to "p1")), Repository(listOf(centauri)), PrinterSessions(factory), frames, watcher, reach, timelapses))
+        vm.awaitPrinter()
+        val ready = Timelapse(TimelapseState.READY, "/local/aic_tlp/cube-1.mp4")
+        val cube = PrintRecord("t1", "cube.gcode", 1_765_000_000, null, MachineState.FINISHED, timelapse = ready)
+
+        vm.onIntent(PrinterIntent.SaveTimelapse(cube))
+        assertEquals(TimelapseSave.Saved("content://media/external/video/media/1"), vm.state.value.timelapses["t1"])
+        // The printer readied it, then it was downloaded from there.
+        assertEquals("export /local/aic_tlp/cube-1.mp4", connection.calls.last())
+        assertEquals("http://192.168.1.40/local/aic_tlp/cube-1.mp4", timelapses.saved.single().first)
+        assertTrue(timelapses.saved.single().second.startsWith("cube timelapse 20"), timelapses.saved.single().second)
+
+        // One still being made, or not recorded, has nothing to save.
+        vm.onIntent(PrinterIntent.SaveTimelapse(cube.copy(id = "t2", timelapse = Timelapse(TimelapseState.MAKING))))
+        vm.onIntent(PrinterIntent.SaveTimelapse(cube.copy(id = "t3", timelapse = null)))
+        assertEquals(setOf("t1"), vm.state.value.timelapses.keys)
+
+        timelapses.fail = true
+        val vase = cube.copy(id = "t4", fileName = "vase.gcode")
+        vm.onIntent(PrinterIntent.SaveTimelapse(vase))
+        assertTrue(vm.state.value.timelapses["t4"] is TimelapseSave.Failed)
+        timelapses.fail = false
+        vm.onIntent(PrinterIntent.SaveTimelapse(vase))
+        assertTrue(vm.state.value.timelapses["t4"] is TimelapseSave.Saved)
+    }
+
+    @Test
     fun `a printer found on the network is added, and one already kept isn't offered`() = runTest {
         val repository = Repository(listOf(centauri))
         val discovery = object : PrinterDiscovery {
@@ -232,7 +295,7 @@ class DevicesViewModelsTest {
                 ) = Result.success(Unit)
             }
         }
-        val vm = EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts), hosts)
+        val vm = track(EditPrinterViewModel(SavedStateHandle(), repository, discovery, TestPrintHostUseCase(hosts), hosts))
         val found = vm.state.first { !it.scanning }.found
         assertEquals(listOf("Spare"), found.map { it.name })
 

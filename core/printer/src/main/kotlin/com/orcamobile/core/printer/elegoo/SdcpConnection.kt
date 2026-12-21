@@ -10,6 +10,7 @@ import com.orcamobile.core.domain.printer.PrintHistory
 import com.orcamobile.core.domain.printer.PrinterConnection
 import com.orcamobile.core.domain.printer.PrinterFiles
 import com.orcamobile.core.domain.printer.TemperatureControl
+import com.orcamobile.core.domain.printer.TimelapseVideos
 import com.orcamobile.core.model.Axis
 import com.orcamobile.core.model.BuildPlateSide
 import com.orcamobile.core.model.CameraFeed
@@ -21,6 +22,8 @@ import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterLink
 import com.orcamobile.core.model.PrinterState
+import com.orcamobile.core.model.Timelapse
+import com.orcamobile.core.model.TimelapseState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,6 +58,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -212,6 +217,7 @@ internal class SdcpConnection(
     private suspend fun request(
         cmd: Int,
         refusal: (Int) -> String = { "The printer refused the command (code $it)" },
+        timeoutMillis: Long = commandMillis,
         data: JsonObjectBuilder.() -> Unit = {},
     ): Result<JsonObject> = runCatching {
         val ws = socket ?: throw IOException("Not connected to the printer")
@@ -220,7 +226,7 @@ internal class SdcpConnection(
         pending[id] = answer
         try {
             if (!ws.send(command(cmd, id, data).toString())) throw IOException("Couldn't send to the printer")
-            val reply = withTimeout(commandMillis) { answer.await() }
+            val reply = withTimeout(timeoutMillis) { answer.await() }
             val ack = reply["Ack"]?.jsonPrimitive?.intOrNull ?: 0
             if (ack != 0) throw IOException(refusal(ack))
             reply
@@ -345,10 +351,14 @@ internal class SdcpConnection(
 
     override val history: PrintHistory = object : PrintHistory {
         override suspend fun recent() = request(CMD_HISTORY).mapCatching { reply ->
-            val ids = (reply["HistoryData"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.takeLast(HISTORY_SIZE)
+            // Newest first, as the printer lists them.
+            val ids = (reply["HistoryData"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(HISTORY_SIZE)
             if (ids.isEmpty()) return@mapCatching emptyList()
-            val details = request(CMD_HISTORY_DETAILS) { putJsonArray("Id") { ids.forEach { add(it) } } }.getOrThrow()
-            (details["HistoryDetailList"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val tasks = ids.chunked(HISTORY_DETAILS_PER_REQUEST).flatMap { chunk ->
+                val details = request(CMD_HISTORY_DETAILS) { putJsonArray("Id") { chunk.forEach { add(it) } } }.getOrThrow()
+                (details["HistoryDetailList"] as? JsonArray).orEmpty()
+            }
+            tasks.mapNotNull { element ->
                 val task = element as? JsonObject ?: return@mapNotNull null
                 val outcome = when (task["TaskStatus"]?.jsonPrimitive?.intOrNull) {
                     1 -> MachineState.FINISHED
@@ -363,8 +373,18 @@ internal class SdcpConnection(
                     endedEpochSeconds = task["EndTime"]?.jsonPrimitive?.longOrNull,
                     outcome = outcome,
                     reason = task["ErrorStatusReason"]?.jsonPrimitive?.intOrNull?.let(SdcpStatus::taskError),
+                    timelapse = timelapse(task),
                 )
             }.sortedByDescending { it.startedEpochSeconds ?: 0 }
+        }
+    }
+
+    override val timelapses: TimelapseVideos = object : TimelapseVideos {
+        override suspend fun downloadUrl(timelapse: Timelapse): Result<String> {
+            val path = timelapse.url ?: return Result.failure(IOException("The printer gave no place for this video"))
+            return request(CMD_EXPORT_TIMELAPSE, { "The printer couldn't get the video ready (code $it)" }, EXPORT_MILLIS) {
+                putJsonArray("Url") { add(path) }
+            }.map { reply -> timelapseDownload(reply, path, host) }
         }
     }
 
@@ -401,7 +421,51 @@ internal class SdcpConnection(
         private const val BED_MAX = 110
         private const val SPEED_MIN = 50
         private const val SPEED_MAX = 160
-        private const val HISTORY_SIZE = 20
+        // Enough to find the time-lapses of the last months' prints; asked for in parts.
+        private const val HISTORY_SIZE = 100
+        private const val HISTORY_DETAILS_PER_REQUEST = 20
+        const val CMD_EXPORT_TIMELAPSE = 323
+
+        /** Making a time-lapse downloadable takes the printer a while (its own app waits 30 s). */
+        private const val EXPORT_MILLIS = 60_000L
+
+        /**
+         * A task's time-lapse video from its details: its path on the printer
+         * (`/local/aic_tlp/…`), which [CMD_EXPORT_TIMELAPSE] makes downloadable; null when none
+         * was recorded.
+         */
+        fun timelapse(task: JsonObject): Timelapse? {
+            val state = when (task["TimeLapseVideoStatus"]?.jsonPrimitive?.intOrNull) {
+                1 -> TimelapseState.READY
+                2 -> TimelapseState.DELETED
+                3 -> TimelapseState.MAKING
+                4 -> TimelapseState.FAILED
+                else -> return null
+            }
+            val path = task["TimeLapseVideoUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            return Timelapse(state, path)
+        }
+
+        /**
+         * Where to download a time-lapse the printer has made ready, from its answer to
+         * [CMD_EXPORT_TIMELAPSE] (`Data: [path, …]`, a path or an address) or, when it names
+         * none, the video's own [path]: its web server on [host], the path's parts encoded.
+         */
+        fun timelapseDownload(reply: JsonObject, path: String, host: String): String {
+            val named = exportedPaths(reply).firstOrNull() ?: path
+            if (named.startsWith("http")) return streamUrl(named, host)
+            val url = HttpUrl.Builder().scheme("http").host(host)
+            named.trim('/').split('/').filter { it.isNotEmpty() }.forEach { url.addPathSegment(it) }
+            return url.build().toString()
+        }
+
+        /** The paths in an export answer, however deep its `Data` lists sit. */
+        private fun exportedPaths(element: JsonElement?): List<String> = when (element) {
+            is JsonPrimitive -> listOfNotNull(element.contentOrNull?.takeIf { it.isNotBlank() })
+            is JsonArray -> element.flatMap { exportedPaths(it) }
+            is JsonObject -> exportedPaths(element["Data"] ?: element["Url"])
+            else -> emptyList()
+        }
 
         /**
          * The camera stream at [url] as the printer names it (`192.168.1.5:3031/video`), on the

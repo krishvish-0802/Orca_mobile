@@ -11,6 +11,7 @@ import com.orcamobile.core.model.PrintStartOptions
 import com.orcamobile.core.model.PrinterFile
 import com.orcamobile.core.model.PrinterState
 import com.orcamobile.core.model.SavedPrinter
+import com.orcamobile.core.model.Timelapse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,6 +31,9 @@ interface PrinterConnection : AutoCloseable {
     val camera: CameraSource?
     val files: PrinterFiles?
     val history: PrintHistory?
+
+    /** Its prints' time-lapse videos; null where the printer records none to fetch. */
+    val timelapses: TimelapseVideos? get() = null
     val console: GcodeConsole?
 
     /** Stops listening to the printer. */
@@ -95,7 +99,14 @@ interface PrinterFiles {
 }
 
 interface PrintHistory {
+    /** The prints the printer remembers, newest first. */
     suspend fun recent(): Result<List<PrintRecord>>
+}
+
+/** The time-lapse videos a printer records of its prints. */
+interface TimelapseVideos {
+    /** Gets a ready [Timelapse] ready to download from the printer: where to download it. */
+    suspend fun downloadUrl(timelapse: Timelapse): Result<String>
 }
 
 interface GcodeConsole {

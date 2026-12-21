@@ -81,6 +81,8 @@
     <string name="devices_slot_empty">Empty</string>
     <string name="devices_files">Files on the printer</string>
     <string name="devices_files_show">Show files</string>
+    <string name="devices_section_hide">Hide</string>
+    <string name="devices_section_retry">Try again</string>
     <string name="devices_files_none">No files.</string>
     <string name="devices_print">Print</string>
     <string name="devices_delete">Delete</string>
@@ -167,4 +169,17 @@
     <string name="remote_reach_remote">Remote, through the VPN</string>
     <string name="remote_reach_away">out of reach from here</string>
     <string name="remote_reach_unknown">reach not known</string>
+
+    <!-- Time-lapse videos -->
+    <string name="devices_timelapses">Timelapses</string>
+    <string name="devices_timelapses_none">No timelapses to download</string>
+    <string name="devices_timelapses_show">Show timelapses</string>
+    <string name="devices_timelapse_preparing">The printer is getting it ready…</string>
+    <string name="devices_timelapse_downloading">Saving to the phone…</string>
+    <string name="devices_timelapse_ready">Ready to save</string>
+    <string name="devices_timelapse_saved">Timelapse saved to Movies › OM Slicer</string>
+    <string name="devices_timelapse_save">Save video</string>
+    <string name="devices_timelapse_retry">Try again</string>
+    <string name="devices_timelapse_play">Play the timelapse</string>
+    <string name="devices_timelapse_share">Share the timelapse</string>
 </resources>

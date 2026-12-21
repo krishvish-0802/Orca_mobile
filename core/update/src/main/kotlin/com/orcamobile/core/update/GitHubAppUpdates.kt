@@ -29,25 +29,28 @@ internal class GitHubAppUpdates(
     private val context: Context,
     private val http: OkHttpClient,
     private val dispatchers: CoroutineDispatchers,
-    /** The releases' download bases, each ending in a slash: the first that exists is used. */
+    /** The releases' download bases, each ending in a slash: the newest build among them is offered. */
     private val releaseUrls: List<String> = releaseUrlsFor(BuildConfig.UPDATE_TAG),
     private val installedVersion: () -> Long = { installedVersionCode(context) },
     private val abis: List<String> = Build.SUPPORTED_ABIS.toList(),
 ) : AppUpdates {
 
+    /**
+     * The newest build across the channels: this build's branch, and main. A branch's builds
+     * stop once it is merged, and main's carry on with higher numbers (one count for all
+     * branches), so a phone on a branch's test build moves on to main's by itself.
+     */
     override suspend fun check(): Result<AppUpdate?> = withContext(dispatchers.io) {
         runCatching {
-            for ((i, releaseUrl) in releaseUrls.withIndex()) {
+            newestUpdate(releaseUrls, installedVersion(), abis) { releaseUrl ->
                 val request = Request.Builder().url(releaseUrl + MANIFEST).header("Cache-Control", "no-cache").build()
-                val text = http.newCall(request).execute().use { response ->
-                    // No such release: try the next channel.
-                    if (response.code == HTTP_NOT_FOUND && i < releaseUrls.lastIndex) return@use null
+                http.newCall(request).execute().use { response ->
+                    // No such release: that channel has nothing.
+                    if (response.code == HTTP_NOT_FOUND) return@use null
                     if (!response.isSuccessful) throw IOException("The update check got HTTP ${response.code}")
                     response.body?.string().orEmpty()
-                } ?: continue
-                return@runCatching ReleaseManifest.parse(text).updateFor(installedVersion(), abis, releaseUrl)
+                }
             }
-            null
         }
     }
 
@@ -107,6 +110,27 @@ internal class GitHubAppUpdates(
         const val RELEASES = "https://github.com/krishvish-0802/Orca_mobile/releases/download/"
         const val MAIN_TAG = "latest-build"
         private const val HTTP_NOT_FOUND = 404
+
+        /**
+         * The newest update across [releaseUrls], each manifest read with [manifest] (null: no
+         * such release). Fails only when no channel could be asked at all.
+         */
+        fun newestUpdate(releaseUrls: List<String>, installed: Long, abis: List<String>, manifest: (String) -> String?): AppUpdate? {
+            var answered = false
+            var firstError: IOException? = null
+            val updates = releaseUrls.mapNotNull { releaseUrl ->
+                try {
+                    val text = manifest(releaseUrl)
+                    answered = true
+                    text?.let { ReleaseManifest.parse(it).updateFor(installed, abis, releaseUrl) }
+                } catch (e: IOException) {
+                    if (firstError == null) firstError = e
+                    null
+                }
+            }
+            if (!answered) firstError?.let { throw it }
+            return updates.maxByOrNull { it.versionCode }
+        }
 
         /** [tag]'s release, then main's when [tag] is another. */
         fun releaseUrlsFor(tag: String): List<String> = listOf(tag, MAIN_TAG).distinct().map { "$RELEASES$it/" }
