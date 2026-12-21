@@ -654,6 +654,13 @@ fun PrepareScreen(
         // Upright, the dock and the toolbar riding on it keep to the lower half.
         val dockMax = screenHeight * (1f - PlateSplit.UPRIGHT) - bottomPad - TOOLBAR_ROOM
         val preview = (state.preview as? PreviewUiState.Ready)?.takeIf { state.showingPreview }
+        val moves = rememberPreviewMoves(preview?.summary?.id)
+        val multiFilament = (preview?.summary?.filamentColors?.size ?: 0) > 1
+        if (preview != null) {
+            MovePlayback(moves, preview.layers, preview.summary.layerCount) { top ->
+                onIntent(PrepareIntent.SetPreviewLayers(preview.layers.first..top))
+            }
+        }
         // A tool or the preview needs its panel: the dock opens for it.
         // So does a selected object (its handle modes and wheel are there).
         val needsPanel = preview != null || state.meshTool != null || state.paint != null || state.selection != null
@@ -775,6 +782,10 @@ fun PrepareScreen(
                     onBrimEarTap = { tap -> tools.onEars(BrimEarsIntent.Tap(tap.bedX, tap.bedY, tap.x, tap.y)) },
                     wipeTower = state.wipeTower.takeIf { state.meshTool == null && state.paint == null },
                     onWipeTowerMoved = { x, y -> onIntent(PrepareIntent.MoveWipeTower(x, y)) },
+                    movePosition = { moves.position },
+                    onCurrentMove = { moves.current = it },
+                    onToolpathTap = { moves.picked = it },
+                    toolpathPicked = moves.picked != null,
                     pickingSurface = state.meshTool == MeshTool.EMBOSS,
                     editingText = tools.emboss.editing.takeIf { state.meshTool == MeshTool.EMBOSS },
                     onTextMoved = { tools.onEmboss(EmbossIntent.Moved) },
@@ -894,6 +905,15 @@ fun PrepareScreen(
                 if (state.loading || state.preview is PreviewUiState.Loading) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
                 }
+                if (preview != null) {
+                    // A line tapped on the plate: what it prints, under the Prepare / Preview toggle.
+                    ToolpathInfoCard(
+                        point = moves.picked,
+                        multiFilament = multiFilament,
+                        onClose = { moves.picked = null },
+                        modifier = Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 60.dp),
+                    )
+                }
                 if (state.preview is PreviewUiState.Ready) {
                     PlateModeToggle(
                         showingPreview = state.showingPreview,
@@ -983,7 +1003,7 @@ fun PrepareScreen(
                 } else if (preview == null) {
                     ObjectPanel(state, list, onIntent, onListIntent, onPickFile, onOpenObjectSettings)
                 }
-                preview?.let { PreviewCard(it, onIntent) }
+                preview?.let { PreviewCard(it, moves, multiFilament, onIntent) }
                 (state.preview as? PreviewUiState.Failed)?.let {
                     Text(stringResource(R.string.prepare_preview_failed, it.message), color = MaterialTheme.colorScheme.error)
                 }
@@ -1302,7 +1322,7 @@ private fun PresetChip(label: String, value: String?, enabled: Boolean, modified
 
 /** Which layers to show and what colors the toolpaths, as in the desktop preview's slider and legend. */
 @Composable
-private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent) -> Unit) {
+private fun PreviewCard(preview: PreviewUiState.Ready, moves: PreviewMoves, multiFilament: Boolean, onIntent: (PrepareIntent) -> Unit) {
     val summary = preview.summary
     val haptics = rememberHaptics()
     StatusCard(title = stringResource(R.string.prepare_preview_title)) {
@@ -1323,13 +1343,18 @@ private fun PreviewCard(preview: PreviewUiState.Ready, onIntent: (PrepareIntent)
                 onValueChange = { range ->
                     val layers = range.start.roundToInt()..range.endInclusive.roundToInt()
                     // A tick for every layer the slider passes.
-                    if (layers != preview.layers) haptics.detent(major = layers.last % 10 == 0 || layers.first % 10 == 0)
+                    if (layers != preview.layers) {
+                        haptics.detent(major = layers.last % 10 == 0 || layers.first % 10 == 0)
+                        moves.layersMoved()
+                    }
                     onIntent(PrepareIntent.SetPreviewLayers(layers))
                 },
                 valueRange = 0f..(summary.layerCount - 1).toFloat(),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        // The moves of the top shown layer, and playing the print.
+        MoveControls(moves, multiFilament)
         val coloringLabels = ToolpathColoring.entries.associateWith { stringResource(it.labelRes()) }
         DropdownField(
             label = stringResource(R.string.prepare_preview_coloring),

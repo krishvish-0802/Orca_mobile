@@ -15,6 +15,7 @@ import com.orcamobile.core.model.EmbossTarget
 import com.orcamobile.core.model.InstanceRef
 import com.orcamobile.core.model.PaintBrush
 import com.orcamobile.core.model.PaintKind
+import com.orcamobile.core.model.ToolpathPoint
 import com.orcamobile.core.viewport.jni.NativeViewport
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -52,6 +53,13 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
     private var previewHandle = 0L
     private var layerRange: IntRange? = null
     private var coloring = 0
+    private var movePosition = 1f
+
+    /**
+     * The move the shown toolpaths end at while the move position is short of its
+     * layer's end; null once it's back at the end. Called on the main thread.
+     */
+    var onCurrentMove: ((ToolpathPoint?) -> Unit)? = null
     private var selection: InstanceRef? = null
     private var filamentColours = FloatArray(0)
     private var wipeTower = FloatArray(0)
@@ -383,6 +391,38 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         }
         NativeViewport.nativeSetColoring(h, coloring)
         layerRange?.let { NativeViewport.nativeSetLayerRange(h, it.first, it.last) }
+        NativeViewport.nativeSetMovePosition(h, movePosition)
+        requestRender()
+    }
+
+    /** How far through the top shown layer's moves to show, 0..1 (1: the whole layer). */
+    fun setMovePosition(fraction: Float) {
+        if (fraction == movePosition) return
+        movePosition = fraction
+        val h = handle
+        if (h == 0L) return
+        NativeViewport.nativeSetMovePosition(h, fraction)
+        requestRender()
+    }
+
+    /**
+     * The extrusion under a screen point, handed to [onResult] on the main thread (null
+     * on a miss); it's marked on the plate until [clearToolpathPick] or the view changes.
+     * Read on the GL thread, which owns the uploaded toolpaths.
+     */
+    fun pickToolpath(x: Float, y: Float, onResult: (ToolpathPoint?) -> Unit) {
+        queueEvent {
+            val h = handle
+            val point = if (h == 0L) null else NativeViewport.nativePickToolpath(h, x, y)?.let(::toolpathPoint)
+            post { onResult(point) }
+        }
+        requestRender()
+    }
+
+    fun clearToolpathPick() {
+        val h = handle
+        if (h == 0L) return
+        NativeViewport.nativeClearToolpathPick(h)
         requestRender()
     }
 
@@ -715,7 +755,15 @@ internal class PlateSurfaceView(context: Context) : GLSurfaceView(context) {
         }
 
         override fun onDrawFrame(gl: GL10?) {
-            handle.takeIf { it != 0L }?.let(NativeViewport::nativeDraw)
+            val h = handle
+            if (h != 0L) {
+                NativeViewport.nativeDraw(h)
+                // The move slider's point, when the frame changed it.
+                NativeViewport.nativeTakeCurrentMove(h)?.let { values ->
+                    val move = toolpathPoint(values)
+                    post { onCurrentMove?.invoke(move) }
+                }
+            }
             snapshotWanted?.let { copy ->
                 snapshotWanted = null
                 copy()

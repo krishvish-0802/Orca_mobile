@@ -629,6 +629,59 @@ jfloatArray native_bed_point(JNIEnv* env, jclass, jlong handle, jfloat x, jfloat
     return out;
 }
 
+// A ToolpathPoint as the app reads it (ToolpathPoint.fromNative keeps this order).
+jfloatArray toolpath_point_array(JNIEnv* env, const orca::viewport::ToolpathPoint& p)
+{
+    const jfloat values[] = {
+        p.position[0], p.position[1], p.position[2], static_cast<jfloat>(p.role), p.travel ? 1.0f : 0.0f,
+        p.speed, p.actual_speed, p.flow, p.width, p.height, p.fan, p.temperature,
+        static_cast<jfloat>(p.layer), p.layer_z, p.layer_time, p.elapsed, static_cast<jfloat>(p.extruder),
+    };
+    constexpr jsize count = sizeof(values) / sizeof(values[0]);
+    jfloatArray out = env->NewFloatArray(count);
+    if (out != nullptr)
+        env->SetFloatArrayRegion(out, 0, count, values);
+    return out;
+}
+
+void native_set_move_position(JNIEnv*, jclass, jlong handle, jfloat fraction)
+{
+    if (auto* v = viewport(handle); v != nullptr && std::isfinite(fraction))
+        v->set_move_position(fraction);
+}
+
+// Null when unchanged since the last call, empty once there's none, else the point.
+jfloatArray native_take_current_move(JNIEnv* env, jclass, jlong handle)
+{
+    auto* v = viewport(handle);
+    if (v == nullptr)
+        return nullptr;
+    bool changed = false;
+    const auto move = v->take_current_move(changed);
+    if (!changed)
+        return nullptr;
+    return move ? toolpath_point_array(env, *move) : env->NewFloatArray(0);
+}
+
+jfloatArray native_pick_toolpath(JNIEnv* env, jclass, jlong handle, jfloat x, jfloat y)
+{
+    auto* v = viewport(handle);
+    if (v == nullptr)
+        return nullptr;
+    try {
+        const auto hit = v->pick_toolpath(x, y);
+        return hit ? toolpath_point_array(env, *hit) : nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
+void native_clear_toolpath_pick(JNIEnv*, jclass, jlong handle)
+{
+    if (auto* v = viewport(handle))
+        v->clear_toolpath_pick();
+}
+
 const JNINativeMethod kMethods[] = {
     {"nativeCreate", "()J", reinterpret_cast<void*>(native_create)},
     {"nativeDestroy", "(J)V", reinterpret_cast<void*>(native_destroy)},
@@ -673,6 +726,10 @@ const JNINativeMethod kMethods[] = {
     {"nativeEmbossRotate", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_rotate)},
     {"nativeEmbossStretch", "(JJIIIF)Z", reinterpret_cast<void*>(native_emboss_stretch)},
     {"nativeBedPoint", "(JFF)[F", reinterpret_cast<void*>(native_bed_point)},
+    {"nativeSetMovePosition", "(JF)V", reinterpret_cast<void*>(native_set_move_position)},
+    {"nativeTakeCurrentMove", "(J)[F", reinterpret_cast<void*>(native_take_current_move)},
+    {"nativePickToolpath", "(JFF)[F", reinterpret_cast<void*>(native_pick_toolpath)},
+    {"nativeClearToolpathPick", "(J)V", reinterpret_cast<void*>(native_clear_toolpath_pick)},
 };
 
 } // namespace

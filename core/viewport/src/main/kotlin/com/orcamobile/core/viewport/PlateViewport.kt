@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +76,7 @@ import com.orcamobile.core.model.ProjectId
 import com.orcamobile.core.model.SimplifyCounts
 import com.orcamobile.core.model.SimplifyTarget
 import com.orcamobile.core.model.ToolpathColoring
+import com.orcamobile.core.model.ToolpathPoint
 import com.orcamobile.core.model.WipeTower
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -272,6 +274,19 @@ fun PlateViewport(
      */
     wipeTower: WipeTower? = null,
     onWipeTowerMoved: (x: Double, y: Double) -> Unit = { _, _ -> },
+    /**
+     * With [preview]: how far through the top shown layer's moves to show, 0..1 (1:
+     * the whole layer), read as it changes without recomposing. [onCurrentMove] gets
+     * the move the print then ends at (null at the layer's end); a nozzle marks it.
+     */
+    movePosition: () -> Float = { 1f },
+    onCurrentMove: (ToolpathPoint?) -> Unit = {},
+    /**
+     * With [preview], a tap reports the extrusion under it ([onToolpathTap], null on a
+     * miss), marked on the plate while [toolpathPicked] holds.
+     */
+    onToolpathTap: (ToolpathPoint?) -> Unit = {},
+    toolpathPicked: Boolean = false,
 ) {
     if (!EngineLibrary.isAvailable) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
@@ -293,6 +308,18 @@ fun PlateViewport(
         if (snapshotRequest > 0) surface.snapshot(snapshotScale) { currentOnSnapshot(it.asImageBitmap()) }
     }
     val editable = project != null && preview == null && !locked
+    val currentMovePosition by rememberUpdatedState(movePosition)
+    val currentOnCurrentMove by rememberUpdatedState(onCurrentMove)
+    val currentOnToolpathTap by rememberUpdatedState(onToolpathTap)
+    val currentPreviewShown by rememberUpdatedState(preview != null)
+    DisposableEffect(surface) {
+        surface.onCurrentMove = { currentOnCurrentMove(it) }
+        onDispose { surface.onCurrentMove = null }
+    }
+    LaunchedEffect(surface) {
+        snapshotFlow { currentMovePosition() }.collect { surface.setMovePosition(it) }
+    }
+    LaunchedEffect(toolpathPicked) { if (!toolpathPicked) surface.clearToolpathPick() }
     val currentEditable by rememberUpdatedState(editable)
     val currentSelection by rememberUpdatedState(selection)
     val currentGroup by rememberUpdatedState(group)
@@ -553,6 +580,7 @@ fun PlateViewport(
                             },
                             onTap = { position ->
                                 when {
+                                    currentPreviewShown -> surface.pickToolpath(position.x, position.y) { currentOnToolpathTap(it) }
                                     !currentEditable -> Unit
                                     currentLayOnFace -> surface.layOnFace(position.x, position.y)?.let(currentOnLaidOnFace)
                                     else -> {

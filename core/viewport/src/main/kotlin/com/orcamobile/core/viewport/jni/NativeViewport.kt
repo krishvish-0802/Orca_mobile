@@ -198,6 +198,17 @@ internal object NativeViewport {
     /** A ToolpathColoring.nativeValue. */
     @JvmStatic external fun nativeSetColoring(handle: Long, coloring: Int)
 
+    /** How far through the top shown layer's moves to show, 0..1 (1: the whole layer). */
+    @JvmStatic external fun nativeSetMovePosition(handle: Long, fraction: Float)
+
+    /** The move the shown print ends at (ToolpathPoint.fromNative): null if unchanged, empty once there's none. */
+    @JvmStatic external fun nativeTakeCurrentMove(handle: Long): FloatArray?
+
+    /** The extrusion under a screen point (ToolpathPoint.fromNative), or null. GL thread only. */
+    @JvmStatic external fun nativePickToolpath(handle: Long, x: Float, y: Float): FloatArray?
+
+    @JvmStatic external fun nativeClearToolpathPick(handle: Long)
+
     @JvmStatic external fun nativeOrbit(handle: Long, dx: Float, dy: Float)
 
     @JvmStatic external fun nativePan(handle: Long, dx: Float, dy: Float)

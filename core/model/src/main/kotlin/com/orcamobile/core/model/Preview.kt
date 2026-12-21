@@ -33,3 +33,64 @@ enum class ToolpathColoring(val nativeValue: Int) {
     LayerTime(7),
     Filament(8),
 }
+
+/**
+ * What a stretch of toolpath prints, as the desktop's preview names it. The order
+ * is libvgcode's EGCodeExtrusionRole, which the viewport reports by index.
+ */
+enum class ToolpathFeature {
+    None,
+    InnerWall,
+    OuterWall,
+    OverhangWall,
+    SparseInfill,
+    InternalSolidInfill,
+    TopSurface,
+    Ironing,
+    Bridge,
+    GapFill,
+    Skirt,
+    Support,
+    SupportInterface,
+    PrimeTower,
+    Custom,
+    BottomSurface,
+    InternalBridge,
+    Brim,
+    SupportTransition,
+    Mixed,
+    ;
+
+    companion object {
+        fun fromIndex(index: Int): ToolpathFeature = entries.getOrElse(index) { None }
+    }
+}
+
+/** A point of the sliced toolpaths and the move that ends there: what the preview tells about it. */
+data class ToolpathPoint(
+    /** Where it is on the plate, mm. */
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val feature: ToolpathFeature,
+    /** A move without extruding. */
+    val travel: Boolean,
+    /** mm/s as the G-code sets it, and as reached after acceleration. */
+    val speed: Float,
+    val actualSpeed: Float,
+    /** mm³/s. */
+    val flow: Float,
+    /** Line width and layer height, mm. */
+    val width: Float,
+    val height: Float,
+    val fanPercent: Float,
+    val temperature: Float,
+    /** 0-based. */
+    val layer: Int,
+    val layerZ: Float,
+    val layerTimeSeconds: Float,
+    /** How far into the print, s. */
+    val elapsedSeconds: Float,
+    /** 0-based. */
+    val extruder: Int,
+)

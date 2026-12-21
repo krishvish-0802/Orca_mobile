@@ -229,6 +229,12 @@ struct Viewport::Impl {
     std::array<std::size_t, 2> layer_range{0, static_cast<std::size_t>(-1)};
     ToolpathColoring coloring = ToolpathColoring::FeatureType;
     bool toolpath_view_dirty = false;
+    // The move slider (0..1 of the top layer) and the move it ends at, for the app.
+    float move_position = 1.0f;
+    std::optional<ToolpathPoint> current_move;
+    bool current_move_changed = false;
+    // Where a tapped toolpath was hit, marked until the view changes.
+    std::optional<Eigen::Vector3f> toolpath_pick;
     bool camera_moving = false;
     bool has_toolpaths = false;
     Eigen::Vector3f toolpaths_min{0, 0, 0};
@@ -243,6 +249,8 @@ struct Viewport::Impl {
     GlProgram fade_program;
     GLuint sky_vao = 0;
     GpuBatch plate, grid, outline, floor, edge;
+    // The nozzle marker over the toolpaths, rebuilt each frame it's shown (it keeps its size on screen).
+    GpuBatch marker;
     // One vertex array per part mesh, shared by the instances that use it.
     std::map<const PartMesh*, GpuBatch> part_batches;
     std::map<const PaintOverlayMesh*, GpuBatch> paint_batches;
@@ -288,6 +296,52 @@ struct Viewport::Impl {
         if (!box.isEmpty())
             camera.frame(box.center(), box.diagonal().norm() * 0.5f);
         framed = !box.isEmpty();
+    }
+
+    // GL thread: a nozzle over `tip`, a cone pointing down at it, the same size on screen
+    // however near: drawn over everything, so it can't hide inside the print.
+    void draw_marker(const Eigen::Vector3f& tip, const Eigen::Matrix4f& view_proj, const Eigen::Matrix4f& projection,
+                     const Eigen::Vector3f& eye)
+    {
+        const Eigen::Vector4f clip = view_proj * Eigen::Vector4f(tip.x(), tip.y(), tip.z(), 1.0f);
+        const float w = clip.w();
+        const float px_per_mm = 0.5f * static_cast<float>(std::max(surface_height, 1)) * projection(1, 1);
+        if (w <= 1e-4f || px_per_mm <= 0.0f)
+            return;
+        const float mm_per_px = w / px_per_mm;
+        const float height = 26.0f * mm_per_px;
+        const float radius = 9.0f * mm_per_px;
+        constexpr int kSides = 20;
+        std::vector<float> positions, normals;
+        positions.reserve(kSides * 18);
+        normals.reserve(kSides * 18);
+        const auto push = [&](const Eigen::Vector3f& p, const Eigen::Vector3f& n) {
+            positions.insert(positions.end(), {p.x(), p.y(), p.z()});
+            normals.insert(normals.end(), {n.x(), n.y(), n.z()});
+        };
+        const Eigen::Vector3f top = tip + Eigen::Vector3f(0, 0, height);
+        for (int i = 0; i < kSides; ++i) {
+            const float a0 = 6.2831853f * static_cast<float>(i) / kSides;
+            const float a1 = 6.2831853f * static_cast<float>(i + 1) / kSides;
+            const Eigen::Vector3f r0(std::cos(a0), std::sin(a0), 0), r1(std::cos(a1), std::sin(a1), 0);
+            const Eigen::Vector3f p0 = top + r0 * radius, p1 = top + r1 * radius;
+            // The side, its normal leaning out and down; then the lid.
+            const Eigen::Vector3f n = ((r0 + r1).normalized() * height + Eigen::Vector3f(0, 0, -radius)).normalized();
+            push(tip, n);
+            push(p0, n);
+            push(p1, n);
+            push(top, Eigen::Vector3f::UnitZ());
+            push(p1, Eigen::Vector3f::UnitZ());
+            push(p0, Eigen::Vector3f::UnitZ());
+        }
+        marker.upload(positions, &normals);
+        glDisable(GL_DEPTH_TEST);
+        lit_program.use();
+        glUniformMatrix4fv(lit_program.uniform("u_mvp"), 1, GL_FALSE, view_proj.data());
+        glUniform3f(lit_program.uniform("u_eye"), eye.x(), eye.y(), eye.z());
+        glUniform4f(lit_program.uniform("u_color"), kSelected.r, kSelected.g, kSelected.b, 1.0f);
+        marker.draw(GL_TRIANGLES);
+        glEnable(GL_DEPTH_TEST);
     }
 
     // GL thread: vertex arrays for exactly the meshes the parts use.
@@ -423,6 +477,7 @@ void Viewport::on_surface_created()
     d.grid.abandon();
     d.outline.abandon();
     d.floor.abandon();
+    d.marker.abandon();
     for (auto& [mesh, batch] : d.part_batches)
         batch.abandon();
     d.part_batches.clear();   // re-uploaded at the next frame
@@ -490,6 +545,7 @@ void Viewport::draw()
     std::shared_ptr<const Overlay> scene_overlay;
     std::optional<CutView> cut_view;
     bool show_toolpaths = false;
+    std::optional<Eigen::Vector3f> marker;
     bool camera_moving = false;
     bool dark = false;
     // The showcase: the height printed so far (none: below zero) and how opaque the parts are.
@@ -518,8 +574,14 @@ void Viewport::draw()
                 d.toolpaths_max = bounds[1];
                 d.has_toolpaths = true;
                 d.toolpath_view_dirty = true;
+                d.move_position = 1.0f;
             } else {
                 d.toolpath_renderer.release();
+            }
+            d.toolpath_pick.reset();
+            if (d.current_move) {
+                d.current_move.reset();
+                d.current_move_changed = true;
             }
             if (!d.toolpaths_restoring)
                 d.frame_scene_locked();
@@ -528,6 +590,10 @@ void Viewport::draw()
         if (d.toolpath_view_dirty && d.has_toolpaths) {
             d.toolpath_renderer.set_coloring(d.coloring);
             d.toolpath_renderer.set_layer_range(d.layer_range[0], d.layer_range[1]);
+            // After the layers, which reset it.
+            d.toolpath_renderer.set_move_fraction(d.move_position);
+            d.current_move = d.toolpath_renderer.current_move();
+            d.current_move_changed = true;
             d.toolpath_view_dirty = false;
         }
         if (!d.framed)
@@ -561,6 +627,10 @@ void Viewport::draw()
         scene_overlay = d.scene_overlay;
         cut_view = d.cut_view;
         show_toolpaths = d.has_toolpaths;
+        if (d.toolpath_pick)
+            marker = d.toolpath_pick;
+        else if (d.current_move)
+            marker = Eigen::Vector3f(d.current_move->position[0], d.current_move->position[1], d.current_move->position[2]);
         camera_moving = d.camera_moving;
         dark = d.dark;
     }
@@ -649,6 +719,8 @@ void Viewport::draw()
     if (show_toolpaths) {
         d.toolpath_renderer.set_reduced_detail(camera_moving);
         d.toolpath_renderer.render(view, projection);
+        if (marker)
+            d.draw_marker(*marker, view_proj, projection, eye);
         if (below_bed)
             draw_plate(kPlateSeenFromBelow);
         return;
@@ -1247,6 +1319,8 @@ void Viewport::clear_toolpaths()
 void Viewport::set_layer_range(std::size_t first, std::size_t last)
 {
     std::lock_guard<std::mutex> lock(m_impl->mutex);
+    if (m_impl->layer_range[0] != first || m_impl->layer_range[1] != last)
+        m_impl->toolpath_pick.reset();
     m_impl->layer_range = {first, last};
     m_impl->toolpath_view_dirty = true;
 }
@@ -1256,6 +1330,55 @@ void Viewport::set_toolpath_coloring(ToolpathColoring coloring)
     std::lock_guard<std::mutex> lock(m_impl->mutex);
     m_impl->coloring = coloring;
     m_impl->toolpath_view_dirty = true;
+}
+
+void Viewport::set_move_position(float fraction)
+{
+    fraction = std::clamp(fraction, 0.0f, 1.0f);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    if (fraction == m_impl->move_position)
+        return;
+    m_impl->move_position = fraction;
+    m_impl->toolpath_pick.reset();
+    m_impl->toolpath_view_dirty = true;
+}
+
+std::optional<ToolpathPoint> Viewport::take_current_move(bool& changed)
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    changed = m_impl->current_move_changed;
+    m_impl->current_move_changed = false;
+    return m_impl->current_move;
+}
+
+std::optional<ToolpathPoint> Viewport::pick_toolpath(float x_px, float y_px)
+{
+    Impl& d = *m_impl;
+    Eigen::Matrix4f view, projection;
+    int width = 0, height = 0;
+    {
+        std::lock_guard<std::mutex> lock(d.mutex);
+        if (!d.has_toolpaths)
+            return std::nullopt;
+        view = d.camera.view();
+        projection = d.camera.projection();
+        width = d.surface_width;
+        height = d.surface_height;
+    }
+    // The renderer is the GL thread's own; the scene lock isn't needed to read it there.
+    std::optional<ToolpathPoint> hit = d.toolpath_renderer.pick(x_px, y_px, view, projection, width, height);
+    std::lock_guard<std::mutex> lock(d.mutex);
+    if (hit)
+        d.toolpath_pick = Eigen::Vector3f(hit->position[0], hit->position[1], hit->position[2]);
+    else
+        d.toolpath_pick.reset();
+    return hit;
+}
+
+void Viewport::clear_toolpath_pick()
+{
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
+    m_impl->toolpath_pick.reset();
 }
 
 void Viewport::orbit(float dx_px, float dy_px)

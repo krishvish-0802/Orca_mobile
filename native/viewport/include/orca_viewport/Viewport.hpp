@@ -118,6 +118,27 @@ enum class ToolpathColoring : int {
     Filament = 8,
 };
 
+// One point of the sliced toolpaths and the move that ends there, as the desktop's
+// preview tells it. `role` is libvgcode's EGCodeExtrusionRole; the app names them
+// (ToolpathPoint.kt keeps the same order).
+struct ToolpathPoint {
+    std::array<float, 3> position{0, 0, 0};
+    int role = 0;
+    bool travel = false;
+    float speed = 0;          // mm/s, as set in the G-code
+    float actual_speed = 0;   // mm/s, after acceleration
+    float flow = 0;           // mm³/s
+    float width = 0;          // mm
+    float height = 0;         // mm
+    float fan = 0;            // %
+    float temperature = 0;    // °C
+    int layer = 0;            // 0-based
+    float layer_z = 0;        // mm
+    float layer_time = 0;     // s
+    float elapsed = 0;        // s into the print
+    int extruder = 0;         // 0-based
+};
+
 // The plate view. Rendering methods run on the GL thread; the scene and camera
 // methods may be called from any thread and take effect at the next frame.
 // World axes follow OrcaSlicer: X right, Y back, Z up, the bed at z = 0.
@@ -246,6 +267,15 @@ public:
     // Shows toolpath layers first..last (0-based, inclusive).
     void set_layer_range(std::size_t first, std::size_t last);
     void set_toolpath_coloring(ToolpathColoring coloring);
+    // How far through the top shown layer's moves to show, 0..1 (1: the whole layer).
+    void set_move_position(float fraction);
+    // The move the shown print ends at while the move position is short of its layer's
+    // end, if it changed since the last call (`changed`); nothing once it's back at the end.
+    std::optional<ToolpathPoint> take_current_move(bool& changed);
+    // The extrusion under a screen point, marked on the plate until cleared or the view of
+    // the toolpaths changes. GL thread only: it reads the uploaded toolpaths.
+    std::optional<ToolpathPoint> pick_toolpath(float x_px, float y_px);
+    void clear_toolpath_pick();
 
     // Gestures, in screen pixels.
     void orbit(float dx_px, float dy_px);

@@ -225,6 +225,22 @@ object OrcaIcons {
     /** Redo: an arrow turning on to the right. */
     val Redo: ImageVector by lazy { icon("Redo") { turnArrow(mirror = true) } }
 
+    /** Pause: two upright bars, to go with the core set's play arrow. */
+    val Pause: ImageVector by lazy {
+        icon("Pause") {
+            moveTo(6f, 5f)
+            horizontalLineTo(10f)
+            verticalLineTo(19f)
+            horizontalLineTo(6f)
+            close()
+            moveTo(14f, 5f)
+            horizontalLineTo(18f)
+            verticalLineTo(19f)
+            horizontalLineTo(14f)
+            close()
+        }
+    }
+
     private fun PathBuilder.turnArrow(mirror: Boolean) {
         fun x(v: Float) = if (mirror) 24f - v else v
         moveTo(x(10f), 4f)
